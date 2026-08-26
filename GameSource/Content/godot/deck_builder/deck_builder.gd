@@ -107,9 +107,9 @@ func _reroll_player_stats(stats: PlayerState):
 	var remaining_points = RESOURCE_STOCK
 	stats.army_resource = rng.randi_range(70, 100)
 	remaining_points -= stats.army_resource
-	stats.reinforcement_speed = rng.randi_range(5, 30)
+	stats.reinforcement_speed = rng.randi_range(3, 10)
 	remaining_points -= stats.reinforcement_speed
-	stats.camp_resource = rng.randi_range(10, 40)
+	stats.camp_resource = rng.randi_range(20, 40)
 	remaining_points -= stats.camp_resource
 	stats.gold_resource = remaining_points
 

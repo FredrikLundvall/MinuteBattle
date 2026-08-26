@@ -89,7 +89,7 @@ text = "4"
 
 [node name="Unit" parent="Cavalry" index="1"]
 picture = ExtResource("6_cav_e")
-movement_distance = 9
+movement_distance = 12
 melee = 0
 charge = 3
 hold = 1
@@ -97,7 +97,7 @@ range = 0
 damage = 2
 
 [node name="Picture" parent="Cavalry/Unit" index="1"]
-texture = ExtResource("3_velr2")
+texture = ExtResource("6_cav_e")
 
 [node name="Kartaune" parent="." instance=ExtResource("2_0mv3w")]
 position = Vector2(230, 2)

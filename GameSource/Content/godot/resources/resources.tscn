@@ -18,7 +18,7 @@ offset_top = 14.0
 offset_right = 112.0
 offset_bottom = 55.0
 theme = ExtResource("1_wslaj")
-text = "Army"
+text = "Army on Foot"
 
 [node name="ArmyValue" type="Label" parent="."]
 offset_left = 180.0
@@ -35,7 +35,7 @@ offset_top = 46.0
 offset_right = 198.0
 offset_bottom = 87.0
 theme = ExtResource("1_wslaj")
-text = "Reinforcements"
+text = "Diligence"
 
 [node name="ReinforcementsValue" type="Label" parent="."]
 offset_left = 180.0
@@ -52,7 +52,7 @@ offset_top = 78.0
 offset_right = 112.0
 offset_bottom = 119.0
 theme = ExtResource("1_wslaj")
-text = "Camp"
+text = "The Effectives"
 
 [node name="CampValue" type="Label" parent="."]
 offset_left = 180.0
@@ -69,7 +69,7 @@ offset_top = 110.0
 offset_right = 112.0
 offset_bottom = 151.0
 theme = ExtResource("1_wslaj")
-text = "Gold"
+text = "Means"
 
 [node name="GoldValue" type="Label" parent="."]
 offset_left = 180.0

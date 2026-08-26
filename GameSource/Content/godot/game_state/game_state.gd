@@ -12,7 +12,13 @@ func start_movement_phase():
 
 # Callback when movement phase timer expires; clears the movement phase flag
 func _on_movement_phase_timeout() -> void:
+	$MovementPhase.stop()
 	movement_phase = false
+	tick_one_resorce_phase()
+
+func tick_one_resorce_phase() -> void:
+	$MyPlayerState.tick_one_phase()
+	$EnemyPlayerState.tick_one_phase()
 	
 # Converts a pixel position to movement units (legacy alias)
 func rescale_position(position_vector: Vector2) -> Vector2:

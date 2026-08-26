@@ -11,7 +11,7 @@ const KEEP_SAME_DISTANCE_MOVEMENT_MULT: float = 2
 
 # Formation / line grouping configuration
 const FORMATION_MOVEMENT_MULT: float = 0.6
-const MAX_UNITS_PER_LINE: int = 7
+const MAX_UNITS_PER_LINE: int = 5
 const SLOT_SPACING: float = 28.0
 const LINE_SPACING: float = 36.0
 
