@@ -1,0 +1,193 @@
+class_name EnemyAI
+extends RefCounted
+
+# Red's planner. It only reads the round-start snapshot (through the same fog of war as the player),
+# never the player's submitted orders. Tune behaviour via WEIGHTS and the per-type ai_* keys in
+# unit_types.gd; change the decision order in generate_orders().
+const WEIGHTS := {
+	"charge_min_score": 2.5,        # a charge is only ordered when its score reaches this
+	"kill_bonus": 3.0,              # extra charge score when it would kill
+	"attack_wound_weight": 0.7,     # prefers shooting targets that are already hurt
+	"attack_objective_bonus": 1.0,  # prefers targets standing on the objective
+	"attack_jitter": 0.2,
+	"charge_jitter": 0.2,
+	"move_jitter": 0.25,
+	"objective_distance": 2.0,      # position score per square from the objective (lower is better)
+	"objective_hold": 4.0,          # bonus for standing on the objective
+	"objective_leave_penalty": 3.0,
+	"enemy_distance": 0.35,         # position score per square from the nearest visible player unit
+	"occupied_penalty": 20.0,
+	"threat_attack": 4.0,           # penalty for a square a player unit could shoot
+	"threat_charge": 6.0,           # penalty for a square a player unit could charge
+}
+
+
+# context: {"terrain", "board_size", "objective", "command_points", "rng"}
+static func generate_orders(round_start: Array[Dictionary], context: Dictionary) -> Dictionary:
+	var terrain: Dictionary = context["terrain"]
+	var board_size: int = context["board_size"]
+	var objective: Vector2i = context["objective"]
+	var rng: RandomNumberGenerator = context["rng"]
+	var result: Dictionary = {}
+	var player_units: Array[Dictionary] = []
+	var seen := BattleRules.visible_enemy_ids(round_start, "enemy", terrain, board_size)
+	for unit in round_start:
+		if unit["team"] == "player" and seen.has(unit["id"]):
+			player_units.append(unit)
+
+	for enemy in round_start:
+		if enemy["team"] != "enemy" or BattleRules.is_routing(enemy):
+			continue
+		var actions := BattleRules.enumerate_unit_actions(enemy, round_start, terrain, board_size)
+		var attack_targets: Array[Dictionary] = actions["attack_targets"]
+		var in_range_targets: Array[Dictionary] = actions["in_range_targets"]
+
+		var best_charge: Dictionary = {}
+		var best_charge_score := -INF
+		for player in player_units:
+			if not (player["pos"] in actions["charge_cells"]):
+				continue
+			var score := _charge_score(enemy, player) + rng.randf_range(0.0, WEIGHTS["charge_jitter"])
+			if score > best_charge_score:
+				best_charge_score = score
+				best_charge = player
+		if not best_charge.is_empty() and best_charge_score >= WEIGHTS["charge_min_score"]:
+			result[enemy["id"]] = BattleOrder.charge_to(best_charge["pos"])
+			continue
+
+		if not attack_targets.is_empty():
+			var best_target: Dictionary = attack_targets[0]
+			var best_attack_score := -INF
+			for target in attack_targets:
+				var score: float = (UnitTypes.stat(target, "hp") - int(target["hp"])) * WEIGHTS["attack_wound_weight"]
+				if target["pos"] == objective:
+					score += WEIGHTS["attack_objective_bonus"]
+				score += rng.randf_range(0.0, WEIGHTS["attack_jitter"])
+				if score > best_attack_score:
+					best_attack_score = score
+					best_target = target
+			result[enemy["id"]] = BattleOrder.attack(best_target["id"])
+			continue
+
+		if not in_range_targets.is_empty():
+			var target: Dictionary = in_range_targets[rng.randi_range(0, in_range_targets.size() - 1)]
+			result[enemy["id"]] = rotation_toward(enemy, target["pos"], rng)
+			continue
+
+		var best_cell: Vector2i = enemy["pos"]
+		var best_score := _position_score(enemy, enemy["pos"], player_units, round_start, context)
+		for cell in actions["move_cells"]:
+			var score := _position_score(enemy, cell, player_units, round_start, context)
+			score += rng.randf_range(0.0, WEIGHTS["move_jitter"])
+			if score < best_score:
+				best_score = score
+				best_cell = cell
+		if best_cell != enemy["pos"]:
+			result[enemy["id"]] = BattleOrder.move_to(best_cell)
+		elif UnitTypes.stat(enemy, "ai_idle") == "defend" and BattleRules.can_defend(enemy):
+			var threatened := _threat_level(enemy, enemy["pos"], player_units, context) > 0.0
+			result[enemy["id"]] = BattleOrder.simple(
+				BattleOrder.Kind.DEFEND if threatened or enemy["pos"] == objective else BattleOrder.Kind.ROTATE_CW
+			)
+		else:
+			var focus: Vector2i = objective
+			if not player_units.is_empty():
+				var closest: Dictionary = player_units[0]
+				for player in player_units:
+					if BattleRules.manhattan(enemy["pos"], player["pos"]) < BattleRules.manhattan(enemy["pos"], closest["pos"]):
+						closest = player
+				focus = closest["pos"]
+			result[enemy["id"]] = rotation_toward(enemy, focus, rng)
+	return BattleRules.limit_orders(result, command_cap(round_start, context["command_points"]), rng)
+
+
+static func command_cap(round_start: Array[Dictionary], command_points: int) -> int:
+	var ready := 0
+	for unit in round_start:
+		if unit["team"] == "enemy" and not BattleRules.is_routing(unit):
+			ready += 1
+	return mini(command_points, ready)
+
+
+static func rotation_toward(unit: Dictionary, target_pos: Vector2i, rng: RandomNumberGenerator) -> BattleOrder:
+	var best_orders: Array[BattleOrder.Kind] = []
+	var best_alignment := -INF
+	for candidate in [BattleOrder.Kind.ROTATE_CW, BattleOrder.Kind.ROTATE_CCW, BattleOrder.Kind.ROTATE_180]:
+		if not BattleRules.allows_order(unit, candidate):
+			continue
+		var candidate_facing: Vector2i
+		match candidate:
+			BattleOrder.Kind.ROTATE_CW:
+				candidate_facing = BattleRules.rotate_facing_clockwise(unit["facing"])
+			BattleOrder.Kind.ROTATE_CCW:
+				candidate_facing = BattleRules.rotate_facing_counterclockwise(unit["facing"])
+			_:
+				candidate_facing = -unit["facing"]
+		var alignment := _facing_alignment(unit["pos"], target_pos, candidate_facing)
+		if alignment > best_alignment and not is_equal_approx(alignment, best_alignment):
+			best_alignment = alignment
+			best_orders = [candidate]
+		elif is_equal_approx(alignment, best_alignment):
+			best_orders.append(candidate)
+	return BattleOrder.simple(best_orders[rng.randi_range(0, best_orders.size() - 1)])
+
+
+static func _facing_alignment(origin: Vector2i, target: Vector2i, facing: Vector2i) -> float:
+	var to_target := Vector2(target - origin)
+	if to_target == Vector2.ZERO:
+		return 1.0
+	return Vector2(facing).normalized().dot(to_target.normalized())
+
+
+static func _charge_score(charger: Dictionary, target: Dictionary) -> float:
+	var path := BattleRules.movement_path(charger["pos"], target["pos"])
+	var previous_cell: Vector2i = charger["pos"] if path.size() < 2 else path[path.size() - 2]
+	var approach: Vector2i = previous_cell - target["pos"]
+	var alignment: int = approach.x * target["facing"].x + approach.y * target["facing"].y
+	var multiplier := 1 if alignment > 0 else (2 if alignment == 0 else 3)
+	var damage: int = multiplier * int(UnitTypes.stat(charger, "charge_damage"))
+	var score := float(damage)
+	if damage >= int(target["hp"]):
+		score += WEIGHTS["kill_bonus"]
+	var penalty: Dictionary = UnitTypes.stat(target, "ai_charge_penalty")
+	if alignment > 0:
+		if not penalty.get("loaded_only", false) or not BattleRules.is_reloading(target):
+			score -= float(penalty.get("front", 0.0))
+	else:
+		score -= float(penalty.get("flank", 0.0))
+	return score
+
+
+static func _position_score(
+	unit: Dictionary,
+	cell: Vector2i,
+	player_units: Array[Dictionary],
+	round_start: Array[Dictionary],
+	context: Dictionary
+) -> float:
+	var objective: Vector2i = context["objective"]
+	var score := float(BattleRules.manhattan(cell, objective)) * WEIGHTS["objective_distance"]
+	if cell == objective:
+		score -= WEIGHTS["objective_hold"]
+	if unit["pos"] == objective and cell != objective:
+		score += WEIGHTS["objective_leave_penalty"]
+	var nearest_distance: int = int(context["board_size"]) * 2
+	for player in player_units:
+		nearest_distance = mini(nearest_distance, BattleRules.manhattan(cell, player["pos"]))
+	score += float(nearest_distance) * WEIGHTS["enemy_distance"]
+	if cell != unit["pos"] and BattleRules.occupied(round_start, cell, unit["id"]):
+		score += WEIGHTS["occupied_penalty"]
+	score += _threat_level(unit, cell, player_units, context)
+	return score
+
+
+static func _threat_level(unit: Dictionary, cell: Vector2i, player_units: Array[Dictionary], context: Dictionary) -> float:
+	var projected_unit := unit.duplicate(true)
+	projected_unit["pos"] = cell
+	var score := 0.0
+	for player in player_units:
+		if BattleRules.can_attack_target(player, projected_unit, context["terrain"]):
+			score += WEIGHTS["threat_attack"]
+		if BattleRules.can_charge_to(player, cell, context["terrain"], context["board_size"]):
+			score += WEIGHTS["threat_charge"]
+	return score

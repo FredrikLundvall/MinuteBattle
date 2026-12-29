@@ -1,0 +1,108 @@
+class_name UnitTypes
+extends RefCounted
+
+# All per-unit-type data lives here. To add a unit type, add one entry to TYPES (see README "Extending").
+# Every key is optional; missing keys fall back to DEFAULTS. Units keep only their "kind" string,
+# so changing a number here changes every unit of that kind, including the AI's.
+#
+# Keys:
+#   label / short / glyph  - full name, log/inspector name, letter drawn on the unit token
+#   weight, hp             - collision weight (heavier wins a contested square) and starting HP
+#   move                   - squares per round (a March order covers half, keeping the facing)
+#   attack_range           - Manhattan squares; min_attack_range is the closest legal target
+#   damage                 - damage of a normal Attack
+#   reloads                - must spend a round reloading after it fires
+#   volley                 - fires a defensive volley at a charge hitting its front (needs reloads)
+#   volley_damage          - damage of that volley
+#   charge_factor          - charge range as a fraction of move; 0 means the unit cannot charge
+#   charge_damage          - base damage of a charge impact (x1 front, x2 side, x3 rear)
+#   can_overrun            - may be ordered onto an occupied square (rides through/over units)
+#   counter_charge         - hit back when charged head-on and not defending
+#   hedge                  - Defend order reflects front charges and reduces damage taken
+#   actions                - order-menu action ids this type may use (see unit_actions.gd)
+#   ai_charge_penalty      - how much the AI dislikes charging this type: {"front": x, "flank": y,
+#                            "loaded_only": true to apply the front penalty only while it is loaded}
+#   ai_idle                - what the AI does when it has nothing better: "defend" or "face_enemy"
+const DEFAULTS := {
+	"label": "Unit",
+	"short": "Unit",
+	"glyph": "?",
+	"weight": 1,
+	"hp": 4,
+	"move": 3,
+	"attack_range": 1,
+	"min_attack_range": 0,
+	"damage": 2,
+	"reloads": false,
+	"volley": false,
+	"volley_damage": 2,
+	"charge_factor": 0.0,
+	"charge_damage": 2,
+	"can_overrun": false,
+	"counter_charge": false,
+	"hedge": false,
+	"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw"],
+	"ai_charge_penalty": {"front": 0.0, "flank": 0.0, "loaded_only": false},
+	"ai_idle": "face_enemy",
+}
+
+const TYPES := {
+	"Pikemen": {
+		"label": "Pikemen",
+		"short": "Pike",
+		"glyph": "P",
+		"hedge": true,
+		"actions": ["move", "half_move", "attack", "defend", "rotate_cw", "rotate_ccw"],
+		"ai_charge_penalty": {"front": 3.5, "flank": 1.2, "loaded_only": false},
+		"ai_idle": "defend",
+	},
+	"Musketeers": {
+		"label": "Musketeers",
+		"short": "Musk",
+		"glyph": "S",
+		"attack_range": 10,
+		"reloads": true,
+		"volley": true,
+		"ai_charge_penalty": {"front": 2.0, "flank": 0.0, "loaded_only": true},
+	},
+	"Cannon": {
+		"label": "Cannon",
+		"short": "Cannon",
+		"glyph": "A",
+		"weight": 3,
+		"move": 1,
+		"attack_range": 20,
+		"min_attack_range": 3,
+		"damage": 3,
+		"reloads": true,
+	},
+	"Cavalry": {
+		"label": "Cavalry",
+		"short": "Cav",
+		"glyph": "C",
+		"weight": 2,
+		"move": 8,
+		"charge_factor": 0.75,
+		"can_overrun": true,
+		"counter_charge": true,
+		"actions": ["move", "half_move", "attack", "charge", "rotate_cw", "rotate_ccw", "rotate_180"],
+		"ai_charge_penalty": {"front": 2.5, "flank": 0.0, "loaded_only": false},
+	},
+}
+
+
+static func kind_names() -> Array:
+	return TYPES.keys()
+
+
+static func stat(unit: Dictionary, key: String):
+	return kind_stat(str(unit.get("kind", "")), key)
+
+
+static func kind_stat(kind: String, key: String):
+	var definition: Dictionary = TYPES.get(kind, {})
+	return definition.get(key, DEFAULTS[key])
+
+
+static func has_action(unit: Dictionary, action_id: String) -> bool:
+	return action_id in stat(unit, "actions")

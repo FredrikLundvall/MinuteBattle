@@ -1,0 +1,748 @@
+class_name BattleResolution
+extends RefCounted
+
+
+static func resolve(
+	round_start: Array[Dictionary],
+	blue_orders: Dictionary,
+	enemy_orders: Dictionary,
+	terrain: Dictionary,
+	board_size: int,
+	objective: Vector2i,
+	objective_rounds_to_win: int,
+	player_objective_rounds: int,
+	enemy_objective_rounds: int,
+	rng: RandomNumberGenerator,
+	army_morale: Dictionary = {}
+) -> Dictionary:
+	var resolution := BattleResolution.new()
+	return resolution._resolve(
+		round_start, blue_orders, enemy_orders, terrain, board_size,
+		objective, objective_rounds_to_win, player_objective_rounds,
+		enemy_objective_rounds, rng, army_morale
+	)
+
+
+var _units: Array[Dictionary] = []
+var _terrain: Dictionary = {}
+var _board_size := 9
+var _objective := Vector2i.ZERO
+var _rng: RandomNumberGenerator
+var _volley_shooters: Dictionary = {}
+# Extra morale lost by units hit on the flank or rear by a charge this round.
+var _charge_morale_hits: Dictionary = {}
+
+
+
+func _resolve(
+	round_start: Array[Dictionary],
+	blue_orders: Dictionary,
+	enemy_orders: Dictionary,
+	terrain: Dictionary,
+	board_size: int,
+	objective: Vector2i,
+	objective_rounds_to_win: int,
+	player_objective_rounds: int,
+	enemy_objective_rounds: int,
+	rng: RandomNumberGenerator,
+	army_morale: Dictionary
+) -> Dictionary:
+	_units = BattleRules.copy_units(round_start)
+	_terrain = terrain
+	_board_size = board_size
+	_objective = objective
+	_rng = rng
+	blue_orders = _orders_with_flight(round_start, blue_orders)
+	enemy_orders = _orders_with_flight(round_start, enemy_orders)
+	var log_lines: Array[String] = []
+	var proposed_moves: Dictionary = {}
+	var proposed_charges: Dictionary = {}
+	var keep_facing_units: Dictionary = {}
+
+	for unit in round_start:
+		var order := BattleRules.order_for(unit, blue_orders, enemy_orders)
+		match order.kind:
+			BattleOrder.Kind.MOVE:
+				if BattleRules.can_move_to(unit, order.target, round_start, _terrain, _board_size, order.keep_facing):
+					proposed_moves[unit["id"]] = order.target
+					if order.keep_facing:
+						keep_facing_units[unit["id"]] = true
+			BattleOrder.Kind.CHARGE:
+				if BattleRules.can_charge_to(unit, order.target, _terrain, _board_size):
+					proposed_charges[unit["id"]] = order.target
+
+	var valid_moves: Dictionary = {}
+	var overrun_damage_by_target: Dictionary = {}
+	var damage_sources_by_target: Dictionary = {}
+	var actual_charge_moves := _resolve_cavalry_charges(
+		proposed_charges, round_start, blue_orders, enemy_orders,
+		overrun_damage_by_target, damage_sources_by_target, log_lines
+	)
+	var actual_moves: Dictionary = proposed_moves.duplicate()
+	for unit_id in actual_charge_moves:
+		actual_moves[unit_id] = actual_charge_moves[unit_id]
+	var destination_units: Dictionary = {}
+	for unit_id in actual_moves:
+		if BattleRules.projected_hp(BattleRules.unit_by_id(round_start, unit_id), overrun_damage_by_target) <= 0:
+			continue
+		var target: Vector2i = actual_moves[unit_id]
+		if not destination_units.has(target):
+			destination_units[target] = []
+		destination_units[target].append(unit_id)
+
+	var reserved_destinations: Dictionary = {}
+	for target in destination_units:
+		reserved_destinations[target] = true
+	var assigned_destinations: Dictionary = {}
+
+	for target in destination_units:
+		var contenders: Array = destination_units[target]
+		if contenders.size() < 2:
+			continue
+		var winner_id := _collision_winner(contenders, target, round_start)
+		if BattleRules.occupied_by_living_unit(_units, target, winner_id, overrun_damage_by_target):
+			log_lines.append("Collision at %s blocked; cell was occupied." % _cell_name(target))
+			continue
+
+		valid_moves[winner_id] = target
+		assigned_destinations[target] = true
+		log_lines.append("%s won the contested cell at %s." % [
+			BattleRules.unit_name(winner_id, round_start), _cell_name(target),
+		])
+		for unit_id in contenders:
+			if unit_id == winner_id:
+				continue
+			var original_position: Vector2i = BattleRules.unit_by_id(round_start, unit_id)["pos"]
+			var fallback := _adjacent_cell_toward_origin(
+				target, original_position,
+				unit_id, reserved_destinations, assigned_destinations,
+				overrun_damage_by_target
+			)
+			if fallback == Vector2i(-1, -1):
+				log_lines.append("%s stayed at %s; no adjacent fallback cell was free." % [
+					BattleRules.unit_name(unit_id, round_start), _cell_name(original_position),
+				])
+				continue
+			valid_moves[unit_id] = fallback
+			assigned_destinations[fallback] = true
+			log_lines.append("%s was displaced from %s to %s." % [
+				BattleRules.unit_name(unit_id, round_start),
+				_cell_name(original_position),
+				_cell_name(fallback),
+			])
+
+	for target in destination_units:
+		var contenders: Array = destination_units[target]
+		if contenders.size() != 1:
+			continue
+		var unit_id: String = contenders[0]
+		if BattleRules.occupied_by_living_unit(_units, target, unit_id, overrun_damage_by_target):
+			log_lines.append("%s's move from %s to %s was blocked by an occupied cell." % [
+				BattleRules.unit_name(unit_id, round_start),
+				_cell_name(BattleRules.unit_by_id(round_start, unit_id)["pos"]),
+				_cell_name(target),
+			])
+			continue
+		valid_moves[unit_id] = target
+		assigned_destinations[target] = true
+
+	for unit_id in valid_moves:
+		var moving_unit := BattleRules.unit_by_id(_units, unit_id)
+		var origin: Vector2i = BattleRules.unit_by_id(round_start, unit_id)["pos"]
+		moving_unit["pos"] = valid_moves[unit_id]
+		var ordered_destination: Vector2i = proposed_moves.get(unit_id, moving_unit["pos"])
+		moving_unit["facing"] = BattleRules.facing_after_move(
+			BattleRules.unit_by_id(round_start, unit_id), ordered_destination,
+			_terrain, _board_size, keep_facing_units.has(unit_id)
+		)
+		log_lines.append("%s moved from %s to %s facing %s." % [
+			BattleRules.unit_name(unit_id, round_start),
+			_cell_name(origin),
+			_cell_name(moving_unit["pos"]),
+			BattleRules.facing_name(moving_unit["facing"]),
+		])
+		if proposed_moves.has(unit_id) and proposed_moves[unit_id] != moving_unit["pos"]:
+			log_lines.append("%s stopped short of its ordered destination at %s." % [
+				BattleRules.unit_name(unit_id, round_start),
+				_cell_name(moving_unit["pos"]),
+			])
+
+	for unit in round_start:
+		var order := BattleRules.order_for(unit, blue_orders, enemy_orders)
+		if order.kind not in [
+			BattleOrder.Kind.ROTATE_CW, BattleOrder.Kind.ROTATE_CCW, BattleOrder.Kind.ROTATE_180,
+		]:
+			continue
+		if not BattleRules.allows_order(unit, order.kind):
+			continue
+		var rotating_unit := BattleRules.unit_by_id(_units, unit["id"])
+		var old_facing: Vector2i = rotating_unit["facing"]
+		rotating_unit["facing"] = -old_facing if order.kind == BattleOrder.Kind.ROTATE_180 else (
+			BattleRules.rotate_facing_clockwise(old_facing) if order.kind == BattleOrder.Kind.ROTATE_CW
+			else BattleRules.rotate_facing_counterclockwise(old_facing)
+		)
+		var direction := "180 degrees" if order.kind == BattleOrder.Kind.ROTATE_180 else (
+			"clockwise" if order.kind == BattleOrder.Kind.ROTATE_CW else "counterclockwise"
+		)
+		log_lines.append("%s at %s rotated %s from %s to %s." % [
+			BattleRules.unit_name(unit["id"], round_start),
+			_cell_name(rotating_unit["pos"]),
+			direction,
+			BattleRules.facing_name(old_facing),
+			BattleRules.facing_name(rotating_unit["facing"]),
+		])
+
+	var damage_by_target: Dictionary = overrun_damage_by_target.duplicate()
+	# Reload state: everyone reloads for one round; volleys spent during charges also need a reload.
+	for unit in _units:
+		unit["reloading"] = _volley_shooters.has(unit["id"])
+	for attacker in round_start:
+		var order := BattleRules.order_for(attacker, blue_orders, enemy_orders)
+		if order.kind != BattleOrder.Kind.ATTACK:
+			continue
+		if BattleRules.is_reloading(attacker):
+			log_lines.append("%s is reloading and cannot fire." % BattleRules.unit_name(attacker["id"], round_start))
+			continue
+		var target_id := order.target_id
+		var target := BattleRules.unit_by_id(round_start, target_id)
+		if target.is_empty() or target["team"] == attacker["team"]:
+			continue
+		var attacker_position: Vector2i = attacker["pos"]
+		var target_position: Vector2i = target["pos"]
+		var current_attacker := BattleRules.unit_by_id(_units, attacker["id"])
+		var attack_facing := BattleRules.facing_name(current_attacker["facing"])
+		if not BattleRules.in_attack_range(attacker, attacker["pos"], target["pos"]):
+			log_lines.append("%s %s -> %s %s facing %s: out of range, 0 dmg." % [
+				BattleRules.unit_name(attacker["id"], round_start),
+				_cell_name(attacker_position),
+				BattleRules.unit_name(target_id, round_start),
+				_cell_name(target_position),
+				attack_facing,
+			])
+			continue
+		if not BattleRules.is_in_field_of_fire(attacker_position, target_position, attacker["facing"]):
+			log_lines.append("%s %s -> %s %s facing %s: outside 45-degree field of fire, 0 dmg." % [
+				BattleRules.unit_name(attacker["id"], round_start),
+				_cell_name(attacker_position),
+				BattleRules.unit_name(target_id, round_start),
+				_cell_name(target_position),
+				attack_facing,
+			])
+			continue
+		var resolved_target := BattleRules.unit_by_id(_units, target_id)
+		var resolved_target_position: Vector2i = resolved_target["pos"]
+		if (
+			not BattleRules.has_line_of_sight(attacker_position, target_position, _terrain)
+			or not BattleRules.has_line_of_sight(attacker_position, resolved_target_position, _terrain)
+		):
+			log_lines.append("%s %s -> %s: terrain blocks the attack, 0 dmg." % [
+				BattleRules.unit_name(attacker["id"], round_start),
+				_cell_name(attacker_position),
+				BattleRules.unit_name(target_id, round_start),
+			])
+			continue
+		if BattleRules.needs_reload(attacker):
+			BattleRules.unit_by_id(_units, attacker["id"])["reloading"] = true
+		var hit_target := resolved_target
+		var intercepting_unit := BattleRules.first_unit_on_attack_line(
+			_units, attacker_position, target_position, attacker["id"], target_id, overrun_damage_by_target
+		)
+		if not intercepting_unit.is_empty():
+			hit_target = intercepting_unit
+		var hit_target_id: String = hit_target["id"]
+		var intercepted := hit_target_id != target_id
+		if intercepted:
+			log_lines.append("%s's attack on %s was intercepted by %s at %s." % [
+				BattleRules.unit_name(attacker["id"], round_start),
+				BattleRules.unit_name(target_id, round_start),
+				BattleRules.unit_name(hit_target_id, round_start),
+				_cell_name(hit_target["pos"]),
+			])
+		var hit_target_order := BattleRules.order_for(hit_target, blue_orders, enemy_orders)
+		var defended: bool = hit_target_order.kind == BattleOrder.Kind.DEFEND and BattleRules.can_defend(hit_target)
+		var base_damage := BattleRules.attack_damage(attacker)
+		var damage := base_damage - GameConfig.DEFEND_REDUCTION if defended else base_damage
+		if not intercepted and not BattleRules.is_in_field_of_fire(
+			attacker_position, resolved_target_position, attacker["facing"]
+		):
+			var exposed_squares := BattleRules.count_squares_moved_inside_field_of_fire(
+				target_position, resolved_target_position, attacker_position, attacker["facing"]
+			)
+			var full_damage_chance := BattleRules.chance_of_full_damage(exposed_squares)
+			var full_damage := _rng.randf() < full_damage_chance
+			if not full_damage:
+				damage = floori(damage / 2.0)
+			log_lines.append("%s moved out of %s's field of fire after %d in-arc square(s): %.1f%% full-damage chance; %s." % [
+				BattleRules.unit_name(target_id, round_start),
+				BattleRules.unit_name(attacker["id"], round_start),
+				exposed_squares,
+				full_damage_chance * 100.0,
+				"full damage" if full_damage else "half damage",
+			])
+		var attack_result := "%s %s -> %s %s facing %s: %d dmg." % [
+			BattleRules.unit_name(attacker["id"], round_start),
+			_cell_name(attacker_position),
+			BattleRules.unit_name(hit_target_id, round_start),
+			_cell_name(hit_target["pos"]),
+			attack_facing,
+			damage,
+		]
+		if defended:
+			attack_result += " Defend: %d -> %d." % [base_damage, base_damage - GameConfig.DEFEND_REDUCTION]
+		log_lines.append(attack_result)
+		damage_by_target[hit_target_id] = int(damage_by_target.get(hit_target_id, 0)) + damage
+		_add_damage_source(
+			damage_sources_by_target, hit_target_id,
+			"Attack from %s" % BattleRules.unit_name(attacker["id"], round_start), damage
+		)
+
+	var eliminated: Array[String] = []
+	var pool_loss := {"player": 0, "enemy": 0}
+	var morale_loss: Dictionary = _charge_morale_hits.duplicate()
+	for target_id in damage_by_target:
+		var damaged := BattleRules.unit_by_id(_units, target_id)
+		var hp_lost := clampi(int(damage_by_target[target_id]), 0, int(damaged["hp"]))
+		damaged["hp"] -= damage_by_target[target_id]
+		pool_loss[damaged["team"]] += hp_lost
+		morale_loss[target_id] = int(morale_loss.get(target_id, 0)) + hp_lost * GameConfig.MORALE_PER_HP
+		var damage_terms: Array[String] = []
+		for source in damage_sources_by_target.get(target_id, []):
+			damage_terms.append(str(source))
+		if damage_terms.is_empty():
+			damage_terms = ["No damage"]
+		var team_name := "Blue" if damaged["team"] == "player" else "Red"
+		log_lines.append("DAMAGE_SUMMARY|%s|%s at %s: %s = %d total; %d HP left." % [
+			damaged["team"],
+			"%s %s" % [team_name, damaged["kind"]],
+			_cell_name(BattleRules.unit_by_id(round_start, target_id)["pos"]),
+			" + ".join(damage_terms),
+			damage_by_target[target_id],
+			maxi(damaged["hp"], 0),
+		])
+		if damaged["hp"] <= 0:
+			eliminated.append(target_id)
+		elif BattleRules.is_routing(damaged) and int(damage_by_target[target_id]) > 0:
+			eliminated.append(target_id)
+			log_lines.append("%s was caught while routing and shattered." % BattleRules.unit_name(target_id, round_start))
+	for unit_id in eliminated:
+		pool_loss[BattleRules.unit_by_id(round_start, unit_id)["team"]] += GameConfig.ARMY_DEFEAT_LOSS
+		BattleRules.remove_unit(_units, unit_id)
+		log_lines.append("%s was defeated at %s." % [
+			BattleRules.unit_name(unit_id, round_start),
+			_cell_name(BattleRules.unit_by_id(round_start, unit_id)["pos"]),
+		])
+
+	_resolve_morale(round_start, morale_loss, pool_loss, log_lines)
+
+	var next_player_rounds := player_objective_rounds
+	var next_enemy_rounds := enemy_objective_rounds
+	var controller := ""
+	var objective_unit := BattleRules.unit_at(_units, _objective)
+	if not objective_unit.is_empty() and BattleRules.is_routing(objective_unit):
+		objective_unit = {}
+	if not objective_unit.is_empty():
+		controller = objective_unit["team"]
+	if controller == "player":
+		next_player_rounds += 1
+		next_enemy_rounds = 0
+		pool_loss["enemy"] += GameConfig.ARMY_OBJECTIVE_DRAIN
+	elif controller == "enemy":
+		next_enemy_rounds += 1
+		next_player_rounds = 0
+		pool_loss["player"] += GameConfig.ARMY_OBJECTIVE_DRAIN
+	else:
+		next_player_rounds = 0
+		next_enemy_rounds = 0
+
+	var pools_enabled := not army_morale.is_empty()
+	var next_army_morale: Dictionary = {}
+	if pools_enabled:
+		next_army_morale = {
+			"player": int(army_morale["player"]) - int(pool_loss["player"]),
+			"enemy": int(army_morale["enemy"]) - int(pool_loss["enemy"]),
+		}
+		log_lines.append("Army morale: Blue %d, Red %d." % [
+			maxi(next_army_morale["player"], 0), maxi(next_army_morale["enemy"], 0),
+		])
+
+	if objective_unit.is_empty():
+		log_lines.append("Objective at %s is uncontrolled." % _cell_name(_objective))
+	else:
+		var hold_count := next_player_rounds if objective_unit["team"] == "player" else next_enemy_rounds
+		log_lines.append("%s controls objective at %s (%d/%d rounds)." % [
+			BattleRules.unit_name(objective_unit["id"], round_start),
+			_cell_name(_objective),
+			hold_count,
+			objective_rounds_to_win,
+		])
+
+	var game_over := false
+	var winner := ""
+	var result_reason := ""
+	var player_alive := BattleRules.team_has_units(_units, "player")
+	var enemy_alive := BattleRules.team_has_units(_units, "enemy")
+	if not player_alive or not enemy_alive:
+		game_over = true
+		winner = "Player" if player_alive else "Enemy"
+		result_reason = "all opposing units were defeated"
+	elif next_player_rounds >= objective_rounds_to_win:
+		game_over = true
+		winner = "Player"
+		result_reason = "the objective was held for five rounds"
+	elif next_enemy_rounds >= objective_rounds_to_win:
+		game_over = true
+		winner = "Enemy"
+		result_reason = "the objective was held for five rounds"
+	elif pools_enabled and (next_army_morale["player"] <= 0 or next_army_morale["enemy"] <= 0):
+		game_over = true
+		var blue_left: int = next_army_morale["player"]
+		var red_left: int = next_army_morale["enemy"]
+		winner = "Player" if blue_left > red_left or (blue_left == red_left and BattleRules.total_hp(_units, "player") >= BattleRules.total_hp(_units, "enemy")) else "Enemy"
+		result_reason = "the %s army's morale collapsed" % ("Red" if winner == "Player" else "Blue")
+
+	if log_lines.is_empty():
+		log_lines.append("No units moved or attacked.")
+	if game_over:
+		log_lines.append("%s wins - %s." % [winner, result_reason])
+
+	return {
+		"units": _units,
+		"log": "\n".join(log_lines),
+		"player_objective_rounds": next_player_rounds,
+		"enemy_objective_rounds": next_enemy_rounds,
+		"army_morale": {
+			"player": maxi(int(next_army_morale.get("player", 0)), 0),
+			"enemy": maxi(int(next_army_morale.get("enemy", 0)), 0),
+		} if pools_enabled else {},
+		"game_over": game_over,
+		"winner": winner,
+		"result_reason": result_reason,
+	}
+
+
+func _orders_with_flight(round_start: Array[Dictionary], orders: Dictionary) -> Dictionary:
+	var result := BattleRules.copy_orders(orders)
+	for unit in round_start:
+		if not BattleRules.is_routing(unit):
+			continue
+		var destination := BattleRules.flee_destination(unit, round_start, _terrain, _board_size)
+		result[unit["id"]] = BattleOrder.move_to(destination) if destination != unit["pos"] else BattleOrder.new()
+	return result
+
+
+# Applies this round's morale changes: damage/charge hits, quiet-round recovery, routs, rallies.
+func _resolve_morale(
+	round_start: Array[Dictionary],
+	morale_loss: Dictionary,
+	pool_loss: Dictionary,
+	log_lines: Array[String]
+) -> void:
+	var newly_routed: Array[String] = []
+	for unit in _units:
+		var unit_id: String = unit["id"]
+		var was_routing := BattleRules.is_routing(unit)
+		var loss := int(morale_loss.get(unit_id, 0))
+		if loss > 0:
+			unit["morale"] = maxi(BattleRules.morale_of(unit) - loss, 0)
+		elif not was_routing:
+			unit["morale"] = mini(BattleRules.morale_of(unit) + GameConfig.MORALE_RECOVERY, GameConfig.MAX_MORALE)
+		if was_routing:
+			unit["routing"] = int(unit["routing"]) - 1
+			if int(unit["routing"]) <= 0:
+				unit["routing"] = 0
+				unit["morale"] = GameConfig.RALLY_MORALE
+				log_lines.append("%s rallies with %d morale and can take orders again." % [
+					BattleRules.unit_name(unit_id, round_start), GameConfig.RALLY_MORALE,
+				])
+		elif BattleRules.morale_of(unit) <= 0:
+			_start_rout(unit, round_start, pool_loss, log_lines)
+			newly_routed.append(unit_id)
+
+	# A rout shakes nearby friends, which can chain into further routs.
+	while not newly_routed.is_empty():
+		var routed := BattleRules.unit_by_id(_units, newly_routed.pop_front())
+		for unit in _units:
+			if (
+				unit["team"] != routed["team"] or unit["id"] == routed["id"]
+				or BattleRules.is_routing(unit)
+				or BattleRules.manhattan(unit["pos"], routed["pos"]) > GameConfig.ROUT_NEIGHBOUR_RANGE
+			):
+				continue
+			unit["morale"] = maxi(BattleRules.morale_of(unit) - GameConfig.ROUT_NEIGHBOUR_HIT, 0)
+			log_lines.append("%s is shaken by the rout of %s (morale %d)." % [
+				BattleRules.unit_name(unit["id"], round_start),
+				BattleRules.unit_name(routed["id"], round_start),
+				BattleRules.morale_of(unit),
+			])
+			if BattleRules.morale_of(unit) <= 0:
+				_start_rout(unit, round_start, pool_loss, log_lines)
+				newly_routed.append(unit["id"])
+
+
+func _start_rout(
+	unit: Dictionary,
+	round_start: Array[Dictionary],
+	pool_loss: Dictionary,
+	log_lines: Array[String]
+) -> void:
+	unit["routing"] = GameConfig.ROUT_ROUNDS
+	pool_loss[unit["team"]] += GameConfig.ARMY_ROUT_LOSS
+	log_lines.append("%s breaks and routs toward its home edge!" % BattleRules.unit_name(unit["id"], round_start))
+
+
+func _resolve_cavalry_charges(
+	proposed_charges: Dictionary,
+	round_start: Array[Dictionary],
+	blue_orders: Dictionary,
+	enemy_orders: Dictionary,
+	overrun_damage_by_target: Dictionary,
+	damage_sources_by_target: Dictionary,
+	log_lines: Array[String]
+) -> Dictionary:
+	var actual_moves: Dictionary = proposed_charges.duplicate()
+	var paths: Dictionary = {}
+	var progress: Dictionary = {}
+	var stopped: Dictionary = {}
+	var logged_reciprocal_pairs: Dictionary = {}
+	for unit in round_start:
+		var unit_id: String = unit["id"]
+		if not proposed_charges.has(unit_id) or not BattleRules.can_charge(unit):
+			continue
+		paths[unit_id] = BattleRules.movement_path(unit["pos"], proposed_charges[unit_id])
+		progress[unit_id] = 0
+		actual_moves[unit_id] = unit["pos"]
+
+	while true:
+		var damage_wave_start: Dictionary = overrun_damage_by_target.duplicate()
+		var overrun_attempts: Array[Dictionary] = []
+		for unit in round_start:
+			var unit_id: String = unit["id"]
+			if not paths.has(unit_id) or stopped.has(unit_id):
+				continue
+			if BattleRules.projected_hp(unit, damage_wave_start) <= 0:
+				stopped[unit_id] = true
+				continue
+
+			var path: Array[Vector2i] = paths[unit_id]
+			while progress[unit_id] < path.size():
+				var step_index: int = progress[unit_id]
+				var cell: Vector2i = path[step_index]
+				var blocker := BattleRules.unit_at_projected(_units, cell, unit_id, damage_wave_start)
+				if blocker.is_empty():
+					progress[unit_id] += 1
+					actual_moves[unit_id] = cell
+					continue
+
+				var previous_cell: Vector2i = unit["pos"] if step_index == 0 else path[step_index - 1]
+				var approach: Vector2i = previous_cell - cell
+				var facing: Vector2i = blocker["facing"]
+				var facing_alignment: int = approach.x * facing.x + approach.y * facing.y
+				if not BattleRules.is_in_field_of_fire(unit["pos"], cell, unit["facing"]):
+					stopped[unit_id] = true
+					log_lines.append("%s's charge was blocked at %s; the unit is outside the charge field of fire." % [
+						BattleRules.unit_name(unit_id, round_start),
+						_cell_name(previous_cell),
+					])
+					break
+				if blocker["team"] == unit["team"]:
+					stopped[unit_id] = true
+					log_lines.append("%s was blocked at %s by friendly %s; normal collision rules apply." % [
+						BattleRules.unit_name(unit_id, round_start),
+						_cell_name(previous_cell),
+						BattleRules.unit_name(blocker["id"], round_start),
+					])
+					break
+
+				var blocker_order := BattleRules.order_for(blocker, blue_orders, enemy_orders)
+				var defended: bool = blocker_order.kind == BattleOrder.Kind.DEFEND and BattleRules.can_defend(blocker)
+				var base_damage := maxi(int(UnitTypes.stat(unit, "charge_damage")) - GameConfig.DEFEND_REDUCTION, 1) if defended else int(UnitTypes.stat(unit, "charge_damage"))
+				var direction := "front" if facing_alignment > 0 else (
+					"side" if facing_alignment == 0 else "behind"
+				)
+				var multiplier := 1 if direction == "front" else (2 if direction == "side" else 3)
+				var overrun_damage: int = base_damage * multiplier
+				var reflected := defended and direction == "front"
+				if (
+					direction == "front" and UnitTypes.stat(blocker, "volley")
+					and not BattleRules.is_reloading(blocker)
+					and blocker_order.kind != BattleOrder.Kind.ATTACK
+					and not _volley_shooters.has(blocker["id"])
+				):
+					_volley_shooters[blocker["id"]] = true
+					overrun_damage_by_target[unit_id] = int(overrun_damage_by_target.get(unit_id, 0)) + int(UnitTypes.stat(blocker, "volley_damage"))
+					_add_damage_source(damage_sources_by_target, unit_id, "Musket volley", int(UnitTypes.stat(blocker, "volley_damage")))
+					log_lines.append("%s fires a defensive volley at the charging %s: %d damage; it must reload." % [
+						BattleRules.unit_name(blocker["id"], round_start),
+						BattleRules.unit_name(unit_id, round_start),
+						int(UnitTypes.stat(blocker, "volley_damage")),
+					])
+				var damage_target_id: String = unit_id if reflected else blocker["id"]
+				overrun_damage_by_target[damage_target_id] = (
+					int(overrun_damage_by_target.get(damage_target_id, 0)) + overrun_damage
+				)
+				var source_label := "Charge %s x%d" % [direction, multiplier]
+				if not reflected and direction != "front":
+					_charge_morale_hits[blocker["id"]] = int(_charge_morale_hits.get(blocker["id"], 0)) + (
+						GameConfig.FLANK_MORALE_HIT if direction == "side" else GameConfig.REAR_MORALE_HIT
+					)
+				if reflected:
+					source_label = "Reflected front charge"
+				_add_damage_source(damage_sources_by_target, damage_target_id, source_label, overrun_damage)
+				overrun_attempts.append({
+					"unit_id": unit_id,
+					"target_id": blocker["id"],
+					"damage": overrun_damage,
+					"base_damage": base_damage,
+					"defended": defended,
+					"multiplier": multiplier,
+					"direction": direction,
+					"reflected": reflected,
+					"front_counter_damage": floori(overrun_damage / 2.0)
+						if direction == "front" and UnitTypes.stat(blocker, "counter_charge") and not defended
+						else 0,
+					"cell": cell,
+				})
+				stopped[unit_id] = true
+				break
+
+		if overrun_attempts.is_empty():
+			break
+
+		var attempt_pairs: Dictionary = {}
+		for attempt in overrun_attempts:
+			var pair_key := "%s>%s" % [attempt["unit_id"], attempt["target_id"]]
+			attempt_pairs[pair_key] = true
+		for attempt_index in range(overrun_attempts.size()):
+			var attempt: Dictionary = overrun_attempts[attempt_index]
+			var pair_key := "%s>%s" % [attempt["unit_id"], attempt["target_id"]]
+			var reverse_pair_key := "%s>%s" % [attempt["target_id"], attempt["unit_id"]]
+			var counter_damage := 0
+			var reciprocal: bool = attempt_pairs.has(reverse_pair_key)
+			if not reciprocal:
+				counter_damage = attempt["front_counter_damage"]
+			attempt["counter_damage"] = counter_damage
+			overrun_attempts[attempt_index] = attempt
+			if counter_damage > 0:
+				overrun_damage_by_target[attempt["unit_id"]] = (
+					int(overrun_damage_by_target.get(attempt["unit_id"], 0)) + counter_damage
+				)
+				_add_damage_source(
+					damage_sources_by_target, attempt["unit_id"], "Front cavalry counter", counter_damage
+				)
+			if reciprocal:
+				var mutual_key := pair_key if pair_key < reverse_pair_key else reverse_pair_key
+				if not logged_reciprocal_pairs.has(mutual_key):
+					logged_reciprocal_pairs[mutual_key] = true
+					log_lines.append("Reciprocal cavalry overrun: both units take their listed charge damage.")
+
+		for attempt in overrun_attempts:
+			var target_id: String = attempt["target_id"]
+			var target := BattleRules.unit_by_id(round_start, target_id)
+			var destroyed := BattleRules.projected_hp(target, overrun_damage_by_target) <= 0
+			if attempt["reflected"]:
+				log_lines.append("Front Defend: %s reflects %d to %s; defender takes 0 from this charge." % [
+					BattleRules.unit_name(target_id, round_start),
+					attempt["damage"],
+					BattleRules.unit_name(attempt["unit_id"], round_start),
+				])
+				log_lines.append("Reflected damage: %d base - %d Defend = %d." % [attempt["base_damage"] + GameConfig.DEFEND_REDUCTION, GameConfig.DEFEND_REDUCTION, attempt["damage"]])
+				if destroyed:
+					log_lines.append("%s was defeated by combined damage; cavalry halts in its square." % [
+						BattleRules.unit_name(target_id, round_start),
+					])
+					actual_moves[attempt["unit_id"]] = attempt["cell"]
+				else:
+					log_lines.append("%s held; cavalry stopped before it." % BattleRules.unit_name(target_id, round_start))
+				continue
+			var formula := "%d base" % attempt["base_damage"]
+			if attempt["defended"]:
+				formula = "%d base - %d Defend = %d" % [attempt["base_damage"] + GameConfig.DEFEND_REDUCTION, GameConfig.DEFEND_REDUCTION, attempt["base_damage"]]
+			formula += " x%d = %d" % [attempt["multiplier"], attempt["damage"]]
+			var recipient := BattleRules.unit_name(target_id, round_start)
+			if attempt["counter_damage"] > 0:
+				formula += "; attacker takes %d counter" % attempt["counter_damage"]
+			log_lines.append("%s -> %s (%s, %s): %s damage." % [
+				BattleRules.unit_name(attempt["unit_id"], round_start),
+				recipient,
+				attempt["direction"],
+				_cell_name(attempt["cell"]),
+				formula,
+			])
+			if attempt["counter_damage"] > 0:
+				log_lines.append("Frontal cavalry clash: half of 2 = %d counter-damage to attacker." % attempt["counter_damage"])
+			if destroyed and attempt["direction"] == "front":
+				log_lines.append("%s defeated; cavalry halts in the cleared square." % recipient)
+			elif destroyed:
+				log_lines.append("%s defeated; cavalry continues its charge." % recipient)
+			else:
+				log_lines.append("%s survived; cavalry stops before it." % recipient)
+			if not destroyed:
+				continue
+			if attempt["direction"] == "front":
+				actual_moves[attempt["unit_id"]] = attempt["cell"]
+				continue
+			stopped.erase(attempt["unit_id"])
+			progress[attempt["unit_id"]] += 1
+			actual_moves[attempt["unit_id"]] = attempt["cell"]
+
+	return actual_moves
+
+
+func _add_damage_source(sources_by_target: Dictionary, target_id: String, source: String, damage: int) -> void:
+	if damage <= 0:
+		return
+	if not sources_by_target.has(target_id):
+		sources_by_target[target_id] = []
+	sources_by_target[target_id].append("%s %d" % [source, damage])
+
+
+func _cell_name(cell: Vector2i) -> String:
+	return BattleRules.cell_name(cell, _board_size)
+
+
+func _collision_winner(contenders: Array, target: Vector2i, snapshot: Array[Dictionary]) -> String:
+	var best_score := -INF
+	var best_distance := INF
+	var tied_ids: Array[String] = []
+	for unit_id in contenders:
+		var unit := BattleRules.unit_by_id(snapshot, unit_id)
+		var distance := BattleRules.manhattan(unit["pos"], target)
+		var score: float = float(unit["weight"]) + distance
+		if score > best_score or (score == best_score and distance < best_distance):
+			best_score = score
+			best_distance = distance
+			tied_ids = [unit_id]
+		elif score == best_score and distance == best_distance:
+			tied_ids.append(unit_id)
+	return tied_ids[_rng.randi_range(0, tied_ids.size() - 1)]
+
+
+func _adjacent_cell_toward_origin(
+	target: Vector2i,
+	origin: Vector2i,
+	unit_id: String,
+	reserved_destinations: Dictionary,
+	assigned_destinations: Dictionary,
+	damage_by_target: Dictionary
+) -> Vector2i:
+	var candidates: Array[Vector2i] = []
+	if origin.x < target.x:
+		candidates.append(Vector2i(target.x - 1, target.y))
+	elif origin.x > target.x:
+		candidates.append(Vector2i(target.x + 1, target.y))
+	if origin.y < target.y:
+		candidates.append(Vector2i(target.x, target.y - 1))
+	elif origin.y > target.y:
+		candidates.append(Vector2i(target.x, target.y + 1))
+
+	for cell in candidates:
+		if not BattleRules.is_inside_board(cell, _board_size):
+			continue
+		if Terrain.blocks_movement(_terrain, cell):
+			continue
+		if reserved_destinations.has(cell) or assigned_destinations.has(cell):
+			continue
+		if BattleRules.occupied_by_living_unit(_units, cell, unit_id, damage_by_target):
+			continue
+		return cell
+	return Vector2i(-1, -1)

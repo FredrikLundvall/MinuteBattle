@@ -1,117 +1,131 @@
-**Overview**
+# Minute Battle Prototype
 
-A turn-based, single-player deck-building strategy game consisting of short tactical battles where both sides act simultaneously. The game is set in 17th-century Europe, inspired by Sweden's era as a great power. Each battle has clear objectives and is not always won through total annihilation; sometimes retreat is the smartest strategy.
+A self-contained, turn-based strategy prototype made with Godot 4.5.1. The game is a simultaneous-order battle on a 30x30 grid: Blue is controlled by the player and Red by a single-player AI.
 
-After each battle, rewards are distributed in the form of resources (experience points, gold, reinforcements) as well as "Honors and Entitlements"-diplomas, medals, promotions, memberships in orders, nobility titles, land grants, alliances, royal charters, and royal decrees. These can grant advantages but often come with some kind of drawback. Dialogue-based choices may occur between battles or during sieges, providing additional opportunities for agreements, alliances, or unexpected consequences.
+Open `prototype/` as a Godot project and run `main.tscn` (or press F6/F5). The game uses drawn placeholder graphics and has no external assets or dependencies.
 
-Two primary playstyles are encouraged: direct military action or a more diplomatic and manipulative approach. Both should be valid paths to victory.
+## Round flow
 
-**Visual Style**
+1. At the start of a round, the game snapshots every unit and asks Red's AI to choose orders (at most 2 command points' worth, from what Red can see). These orders are fixed before the player submits anything; the AI does not inspect Blue's planned orders.
+2. Left-click a surviving Blue unit to open its order menu (only the orders that unit can use are listed; ones not possible right now are greyed out) and pick one order for it. You only have **2 command points** per round, so at most 2 units get orders; the rest simply hold (Musketeers can still volley). Changing an existing order is free. Orders can be replaced during planning. **Undo** restores the previous planning state; **Replan** clears the current Blue plan and can itself be undone.
+3. Click **Lock Plans** when you are happy with your orders (units without one hold position). This reveals both plans and the movement/attack previews. Orders can no longer be changed in this review phase.
+4. Click **Resolve Round** to apply the locked orders together. Movement, charge interactions, attacks, damage, eliminations, and objective scoring are resolved. A new round then begins unless a victory condition was met.
 
-The illustration style blends children's book and comic aesthetics-imagine Tintin meets Elsa Beskow/Jan Lööf. Soft lines, pale watercolor tones, and top-down perspective. Historical atmosphere is prioritized over strict historical accuracy.
+Click **Rules** in the game for a short in-game reminder. Right-click either side's unit to open its action inspector in the fixed panel below the board. Right-click that unit again or right-click elsewhere to close the panel. Left-click remains reserved for selecting Blue units and choosing order targets.
 
-The visual style might lean more towards how the maps of the time (around 1630) looked. Usually made by copperplate engravings and hand-coloring.
+## Board, walls, and victory
 
-**Difficulty**
+- The board is 30x30 (columns A-Z then AA-AD, rows 30 at the top to 1 at the bottom). The gold cell at O16 is the central objective.
+- Each new battle creates exactly two straight stone-wall sections. Their lengths are independently randomized from 4–10 cells and their orientation is horizontal or vertical. Walls do not overlap or touch each other, and are kept away from the objective and starting units. They are drawn as gray masonry tiles marked with an X.
+- Walls block movement only along the walked route: movement range counts squares actually walked, so a unit can walk around a wall if it has enough movement (the shortest route is used and drawn). Cavalry charges are blocked if any cell on their straight route is walled. They also block attacks: if the straight line between the attacker's and target's cell centers crosses a wall, the target cannot be chosen, the target is not highlighted, and a wall-blocked attack deals no damage (checked against both the target's round-start and final positions). They also affect Red's movement planning and collision fallback. Straight routes take horizontal steps first, followed by vertical steps.
+- Win by defeating every enemy unit, or by controlling O16 for five consecutive round resolutions. The control counter resets if the objective becomes empty or the opposing side controls it.
+- The **New Battle** button starts a fresh battle, including new random wall positions and lengths.
 
-- AI improvement is the primary method for increasing difficulty
-- No "cheating AI" with hidden advantages
-- Game balance is achieved through resource access and reinforcements
+## Units and orders
 
-**GUI**
+**Scale:** one square is 10 m x 10 m and one round is 15 seconds. Pikemen march 30 m (3 squares) per round, cavalry cover 80 m (8 squares), musketeers fire up to 100 m (10 squares), cavalry fight in melee (1 square), and units see 200 m (20 squares) over open ground. The 30x30 board is therefore 300 m x 300 m.
 
-- Mouse-first interface with limited keyboard shortcuts
-- Minimal scrolling, everything should fit on one screen
-- Primarily top-down view, with optional orthographic perspective if time permits
+Each ordered unit (max 2 per side per round) performs one order. Blue and Red use the same shared legality and resolution rules.
 
-**Game Structure**
+| Unit | HP | Weight | Move | Attack range | Special orders |
+|---|---:|---:|---:|---:|---|
+| Pikemen | 4 | 1 | 3 cells | 1 cell | Defend (pike hedge) |
+| Musketeers | 4 | 1 | 3 cells | 10 cells | Reload, defensive volley; cannot Defend |
+| Cannon | 4 | 3 | 1 cell | 3-20 cells (min 3) | Reload after firing, 3 damage; cannot Defend or charge |
+| Cavalry | 4 | 2 | 8 cells | 1 cell | Charge, 180° rotation |
 
-The game consists of:
+Each side starts with Pikemen (P), Musketeers (S), a Cannon (A) and Cavalry (C). They form a triangle: Pikemen with Defend (the pike hedge) reflect a front charge back at the cavalry; Musketeers outrange Pikemen and punish cavalry; cavalry flank and charge the Musketeers' sides and rear.
 
-- Battles
-- World Map (Navigation)
-- Shops
-- Rewards
-- Encounters and Diplomatic Events
+- **Reload:** a Musketeers unit that fires cannot fire again the next round (marked `R` under its HP; it may still move or turn). A reloading Attack order does nothing.
+- **Defensive volley:** a loaded Musketeers unit not ordered to attack automatically fires at a cavalry unit charging into its front, dealing 2 damage to the charger before charge damage applies, and must then reload. Side and rear charges get no volley.
 
-The game is won when the opponent runs out of resources at their headquarters. The same loss condition applies to the player.
+Both kinds may rotate 90° clockwise or counterclockwise. Rotation uses the unit's order for the round and does not move it. Cavalry may instead rotate 180°. A curved arrow previews a planned turn; the unit's facing arrow shows the resulting direction.
 
-**Battle**
+### Movement and facing
 
-Battles occur in rounds where the player uses cards based on available resource points in the "camp" (local), which are replenished from the "headquarters" each round. Cards cost resources, which are limited. If the camp is empty and no cards can be played, the player must flee.
+- Movement distance is the number of squares actually walked (4-direction steps) along the shortest route around walls, and may not exceed the unit's Move value. With no walls in the way this equals the Manhattan distance.
+- **Flank march** (MARCH button): moves in any direction up to half the unit's Move value, rounded down, and keeps the unit's current facing. For example, cavalry's half move is one cell.
+- A normal move (Move menu item) uses the full Move value in any direction and always turns the unit to face the direction of the last step it walks, including around walls.
+- Move uses the shortest walkable route (straight horizontal-then-vertical when clear, otherwise a detour around walls); if no route within range exists the order is illegal. Charges use the straight horizontal-then-vertical route, and any wall on it makes the charge illegal.
+- Pikemen must order an empty destination (as must Musketeers). Cavalry may order a destination occupied by a unit; ordinary Move does not cause overrun damage, and a living occupant still blocks the cavalry during collision resolution.
+- If multiple units choose the same destination, each contender's score is its weight plus the distance it attempted to move. The highest score wins; ties prefer the contender that began closest to the destination, then are randomized. A losing unit is moved to a free adjacent cell toward its origin if one is available; otherwise it stays put. Wall cells cannot be used for fallback.
+- Intermediate units do not by themselves prevent a normal Move; destination occupancy and wall traversal are checked separately.
 
-**Victory Conditions May Include:**
+### Attacks, facing, and defense
 
-- Hold a location for X rounds
-- The side that loses the most resources loses
-- No retreat allowed
-- First to run out of camp points loses
+- An attack requires an opposing unit within attack range and inside a 90° forward cone (45° either side of the attacker's facing). Attacks do not turn the attacker.
+- Attack range and the target's initial square are checked from round-start positions. The attacker's firing arc uses its facing after any simultaneous movement or rotation. If the intended target moves outside that arc during resolution, damage is reduced probabilistically based on its horizontal-first, then vertical route through the attacker's arc.
+- Every route square the target traverses inside the firing arc is an independent 50% chance of full damage. With `n` such squares, the chance of at least one full-damage hit is `1 - (0.5 ^ n)`. If every attempt fails, the attack deals half damage rounded down. If it moved no squares inside the arc, the full-damage chance is zero.
+- Attacks deal 2 damage. Pikemen Defend reduces each incoming attack's damage from 2 to 1. Cavalry and Musketeers cannot Defend. Damage from all sources is accumulated and applied together after attacks, so units that receive lethal damage still complete their already-locked order in that resolution.
+- The first living unit on the direct grid line to an attack's intended target intercepts the hit—even if it is friendly to the attacker or target. The interceptor takes the attack instead. Walls instead block the attack entirely (see above).
+- Hovering any unit highlights legal movement cells in blue (`M` = full move only, `H` = also reachable by Flank march), attack range/firing arc in red, and cavalry charge cells in orange. A right-click inspector lists legal destinations/targets and the unit's current or locked order.
 
-**Unit Cards:**
+### Cavalry charge and overrun
 
-- Played and become physical units on the map
-- Have various stats: damage, range, accuracy, bonuses/penalties against certain enemy types
-- Stats develop via experience points or Honors and Entitlements (not with gold)
+- **Charge** is separate from Move. It is available only to cavalry, has a range of three-quarters of Move rounded down (currently two cells), and its destination must be inside the forward firing cone. It is subject to walls along the route.
+- An ordered charge follows the straight horizontal-then-vertical route. A unit met along the route is considered only if the step lies within the charger's forward firing arc. A friendly unit blocks the charge; cavalry cannot overrun allies.
+- Against an enemy, the approach relative to that unit's facing determines the hit: front uses ×1 damage, side ×2, and rear ×3. The normal base is 2. Defending Pikemen reduce the base to 1 before a side/rear multiplier.
+- A front hit does not let cavalry pass. If the front defender uses Defend, the reduced charge damage is reflected to the charging cavalry instead of the defender. A defeated front target leaves cavalry in the target's cleared cell.
+- A front hit against non-defending cavalry deals normal charge damage and returns half that damage, rounded down, to the charger. If both cavalry charge each other head-on, both take their listed charge damage and this additional counter-damage is skipped.
+- A side/rear target that survives stops the charger in the cell before it. If defeated, the charger enters the cleared cell and can continue along its route, potentially hitting another enemy.
+- During planning, the Blue charge preview estimates the route, visible blockers, damage direction/multiplier, and stopping position. It is explicitly approximate: the enemy's order is hidden until locking and simultaneous movement can change the encounter.
 
-**Terrain & Placement:**
+## AI and previews
 
-- Terrain affects movement and combat outcome
-- Units can interrupt each other's movement when they meet
+- Red plans from the round-start snapshot, before Blue orders are read. It considers legal charges and attacks, then movement toward the objective, occupied destinations, nearby threats, and defensive options. Small random score offsets make choices less deterministic.
+- Right-clicking a Red unit before Blue locks shows its already-selected order; the inspector also lists its possible actions. This does not change how that order was chosen.
+- **Lock Plans** shows the entire Red plan, its attack lines (red `F` squares), and Red Move/Charge routes. Resolved attacks and charges (including last round's enemy actions) use the same hover-style `F`/`C` square highlights rather than arrows. Blue movement paths are shown during planning. The review phase is for inspection only; orders cannot be edited until the next round.
+- Move and Charge previews number each square of the route (Move shows its detour around walls). Move is shown in the team's color; Charge is orange and marked with `!` for Blue or `R!` for Red. Charge previews also mark visible blockers.
+- The scrolling battle log records both sides' orders and resolution details. Damage summaries are grouped by target, identify each source, and use team colors; the log also includes charge formulas, collisions, eliminations, and objective progress.
 
-**Retreat/Escape:**
+## Changing rules or presentation
 
-- Retreat: controlled, few units lost
-- Escape: chaotic, heavier losses and limited movement on the world map
+The main scene script coordinates the battle and presentation; `battle_rules.gd` owns reusable board legality and candidate enumeration, and `battle_order.gd` defines typed order values. Useful places to start:
 
-**World map navigation**
+- **Board/UI sizing, objective, HP, and palette:** constants at the top of the file. `BOARD_ORIGIN` and `CELL_SIZE` determine where the grid is drawn.
+- **Starting units and random walls:** `_start_battle()` and `_generate_wall_segments()`. Wall count, length range, protected cells, and placement constraints are together in the wall generator.
+- **Unit balance and common legality rules:** range helpers in `main.gd` and movement, attack, charge, and candidate-generation helpers in `battle_rules.gd`. The AI and action inspector share `BattleRules.enumerate_unit_actions()`.
+- **Order data:** `battle_order.gd` defines the typed order kinds, targets, constructors, and legacy dictionary adapter.
+- **Grid route shape:** `BattleRules.movement_path()` (straight horizontal-then-vertical; used by charges, damage exposure and wall checks) and `BattleRules.walk_path()` (shortest route around walls; used by Move legality and previews, via `_order_path()` in `main.gd`). Changing either affects all their callers.
+- **Enemy decision weights:** `_generate_enemy_orders()`, `_enemy_charge_score()`, `_enemy_position_score()`, and `_enemy_threat_level()`.
+- **Simultaneous resolution and combat:** `battle_resolution.gd`. `BattleResolution.resolve()` sequences movement/collision, rotations, attacks, damage application, and objective scoring; its charge routine advances cavalry through blockers.
+- **Drawing and interaction:** `_draw_board()`, `_draw_panel()`, `_draw_unit_inspector()`, and `_gui_input()`.
 
-Movement takes place on a strategic map consisting of:
+Run the dependency-free rule tests with Godot 4.5.1:
 
-- Fortresses, ports, cities, villages
-- Fields, bridges, rivers, mountains
-- Army positions and supply lines
+```powershell
+& "C:\path\to\Godot_v4.5.1-stable_win64.exe" --headless --path "D:\path\to\repo\prototype" --script res://tests/test_battle_rules.gd
+```
 
-**Shops**
+They cover shared action candidates, wall/path legality, attack interception and simultaneous damage, cavalry overrun, and Red's independence from Blue's submitted orders. The `project.godot` and `main.tscn` files provide the standalone Godot project setup; no external test framework is required.
 
-- Purchase cards, resources, royal charters
-- Remove cards for a fee
-- Some Honors and Entitlements may be purchasable
+## Display
 
-**Rewards**
+The game is laid out for 1920x1080; the window is resizable and scales with its aspect ratio kept. Press F11 or Alt+Enter to toggle fullscreen. F3 toggles an input debug overlay (mouse crosshair, hovered cell, window and viewport sizes).
 
-- Gold, experience points, Honors and Entitlements
-- Amount depends on battle performance
+## Morale, fog and command (roadmap steps 2 and 3)
 
-**Encounters**
+- **Unit morale** (0-100, bar under each unit): -10 per HP lost, extra -20 for a side and -40 for a rear charge hit; +10 per round if not hit. At 0 the unit **routs**.
+- **Rout:** for 2 rounds the unit ignores orders and flees toward its home edge at full move speed, does not hold the objective, and is destroyed by any damage. It then rallies at 30 morale. Each rout also costs friends within 4 squares 15 morale (which can chain).
+- **Army morale** (30 per side, shown in the panel): drains 1 per HP lost, 4 per rout and 3 per destroyed unit; holding the objective drains the opponent 2 per round. At 0 that army breaks and the other side wins. Victory order: elimination, objective, army collapse.
+- **Fog of war:** each side only sees enemies within 20 squares with clear line of sight (walls block). Unseen Red units are not drawn, cannot be inspected or targeted, and their orders and combat log lines stay hidden until the battle ends. Red's AI is under the same fog.
+- **Command points:** 2 per side per round (fewer if fewer units can act). The AI keeps its highest-priority orders (charge, attack, move, defend, rotate).
 
-- Dialogue choices before/after battles or during sieges
-- Offer opportunities for bonuses, Honors and Entitlements, or future consequences
 
-**Cards (Unit Examples)**
+## Extending (data-driven layout)
 
-- Musketeer
-- Pikeman
-- Light Cavalry
-- Heavy Cavalry
-- Artillery
-- Grenadier
-- Engineers
+| File | Owns |
+|---|---|
+| `unit_types.gd` | Per-type stats and flags (hp, move, ranges, damage, reload, volley, charge, hedge, allowed `actions`, AI hints) |
+| `unit_actions.gd` | Action registry (label, order kind, targeting) and `unavailable_reason()` used by the click menu |
+| `terrain.gd` | Terrain types (blocks movement / sight, colour, glyph) |
+| `game_config.gd` | Board size, objective, command points, vision, morale constants, lineup, terrain generation, `spawn_units()` |
+| `enemy_ai.gd` | Red planning with `WEIGHTS` and per-type `ai_*` hints |
 
-**Honors and Entitlements (with drawbacks)**
-
-- Diplomas
-- Medals
-- Promotions
-- Membership in Orders
-- Nobility Titles
-- Land Grants
-- Alliances
-- Royal Charters
-- Royal Decrees
-
-These provide benefits such as resources, troop bonuses, abilities, favorable trade deals, or new cards-but always carry potential drawbacks (e.g., loyalty obligations, debuffs, or obligations in future events).
-
-**Note**
-
-The term **Honors and Entitlements** is used as a collective name for commendations, titles, legal documents, and privileges.
-
+- **New unit type:** add an entry to `UnitTypes.TYPES` (missing keys use `DEFAULTS`), then add it to `GameConfig.LINEUP`.
+- **Change ranges/stats:** edit the type's `move`, `attack_range`, `min_attack_range`, `damage`, `hp`.
+- **New action:** add to `UnitActions.ACTIONS` and `ORDER_ACTION`, list its id in the type's `actions`; add resolution in `battle_resolution.gd` if it needs new behaviour.
+- **Enemy behaviour:** tune `EnemyAI.WEIGHTS` or the type's `ai_charge_penalty` / `ai_idle`.
+- **Rules:** constants in `GameConfig`; mechanics flags (`volley`, `counter_charge`, `can_overrun`, `hedge`) on the unit type.
+- **New terrain:** add to `Terrain.TYPES` and to `GameConfig.TERRAIN_GENERATION`.
+- After adding a `class_name` script, run `godot --headless --path . --import` (or open the editor once) to refresh the class cache.
