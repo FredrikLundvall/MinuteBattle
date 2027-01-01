@@ -4,7 +4,9 @@ A self-contained, turn-based strategy prototype made with Godot 4.8. The game is
 
 Open the repository root as a Godot project and run `main.tscn` (or press F6/F5). The game uses drawn placeholder graphics and has no external assets or dependencies.
 
-## Round flow
+1. **Deploy:** before round 1, drag your blue units to any empty square inside the blue deployment zone (the bottom 8 rows, shaded blue). Red's deployment zone (the top 8 rows) is shaded red; Red's units are placed at tactical positions automatically but stay hidden. Click **Start Battle** when ready. Terrain may lie inside a zone, but units cannot be dropped on blocking terrain (walls, water).
+
+Each round:
 
 1. At the start of a round, the game snapshots every unit and asks Red's AI to choose orders (at most 2 command points' worth, from what Red can see). These orders are fixed before the player submits anything; the AI does not inspect Blue's planned orders.
 2. Left-click a surviving Blue unit to open its order menu (only the orders that unit can use are listed; ones not possible right now are greyed out) and pick one order for it. You only have **2 command points** per round, so at most 2 units get orders; the rest simply hold (Musketeers can still volley). Changing an existing order is free. Orders can be replaced during planning. **Undo** restores the previous planning state; **Replan** clears the current Blue plan and can itself be undone.

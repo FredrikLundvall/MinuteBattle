@@ -22,6 +22,49 @@ const WEIGHTS := {
 }
 
 
+# Picks Red's starting squares inside its deployment zone. Each unit type has a preferred distance
+# from the objective: Pikemen take the front, Cavalry the flanks, guns and Cannon the rear.
+static func tactical_deployment(units: Array[Dictionary], terrain: Dictionary, zone: Rect2i, board_size: int, objective: Vector2i) -> void:
+	var taken: Dictionary = {}
+	for unit in units:
+		if unit["team"] == "player":
+			taken[unit["pos"]] = true
+	for kind in ["Pikemen", "Cavalry", "Musketeers", "LightGun", "Cannon"]:
+		for unit in units:
+			if unit["team"] != "enemy" or unit["kind"] != kind:
+				continue
+			var best_cell: Vector2i = unit["pos"]
+			var best_score := INF
+			for y in range(zone.position.y, zone.end.y):
+				for x in range(zone.position.x, zone.end.x):
+					var cell := Vector2i(x, y)
+					if cell.x >= board_size or cell.y >= board_size or taken.has(cell) or Terrain.blocks_movement(terrain, cell):
+						continue
+					var score := _deployment_score(kind, cell, objective, board_size)
+					if score < best_score:
+						best_score = score
+						best_cell = cell
+			unit["pos"] = best_cell
+			taken[best_cell] = true
+
+
+static func _deployment_score(kind: String, cell: Vector2i, objective: Vector2i, board_size: int) -> float:
+	var distance := BattleRules.manhattan(cell, objective)
+	var centre := (board_size - 1) / 2.0
+	match kind:
+		"Pikemen":
+			return float(distance)
+		"Cavalry":
+			return -absf(cell.x - centre) + 0.3 * absf(distance - 10)
+		"Musketeers":
+			return absf(distance - 8)
+		"LightGun":
+			return absf(distance - 5)
+		"Cannon":
+			return absf(distance - 14) + 0.5 * cell.y
+	return float(distance)
+
+
 # context: {"terrain", "board_size", "objective", "command_points", "rng"}
 static func generate_orders(round_start: Array[Dictionary], context: Dictionary) -> Dictionary:
 	var terrain: Dictionary = context["terrain"]

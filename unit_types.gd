@@ -88,7 +88,7 @@ const TYPES := {
 		"glyph": "L",
 		"weight": 2,
 		"move": 2,
-		"attack_range": 6,
+		"attack_range": 11,
 		"min_attack_range": 2,
 		"damage": 2,
 		"reloads": true,

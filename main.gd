@@ -40,7 +40,6 @@ var locked_enemy_orders: Dictionary = {}
 var round_start_snapshot: Array[Dictionary] = []
 var previous_enemy_defenders: Dictionary = {}
 var previous_enemy_attack_sources: Dictionary = {}
-var previous_enemy_charges: Array[Dictionary] = []
 var battle_log: Array[String] = []
 var battle_log_scroll := 0
 var selected_unit_id := ""
@@ -69,6 +68,10 @@ const ARMY_MORALE := GameConfig.ARMY_MORALE
 var army_morale: Dictionary = {"player": ARMY_MORALE, "enemy": ARMY_MORALE}
 var visible_cells: Dictionary = {}
 var visible_enemy_ids: Dictionary = {}
+# Deployment phase before round 1: Blue drags units inside its zone; Red units stay hidden.
+var deploying := false
+var drag_unit_id := ""
+var drag_mouse := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -84,7 +87,6 @@ func _start_battle() -> void:
 	round_start_snapshot.clear()
 	previous_enemy_defenders.clear()
 	previous_enemy_attack_sources.clear()
-	previous_enemy_charges.clear()
 	battle_log.clear()
 	battle_log_scroll = 0
 	selected_unit_id = ""
@@ -102,10 +104,40 @@ func _start_battle() -> void:
 	result_reason = ""
 	units = GameConfig.spawn_units()
 	_generate_terrain()
+	EnemyAI.tactical_deployment(units, terrain, GameConfig.DEPLOYMENT_ZONES["enemy"], BOARD_SIZE, OBJECTIVE)
 	army_morale = {"player": ARMY_MORALE, "enemy": ARMY_MORALE}
+	deploying = true
+	drag_unit_id = ""
+	status_text = "Deployment: drag your blue units within the blue zone, then Start Battle."
 	_refresh_visibility()
 	_prepare_enemy_plan()
 	queue_redraw()
+
+
+func _end_deployment() -> void:
+	deploying = false
+	drag_unit_id = ""
+	status_text = "Select one of your units to give it an order."
+	_refresh_visibility()
+	# Red's plan must be made after Blue's final positions are known.
+	_prepare_enemy_plan()
+	queue_redraw()
+
+
+func _drop_deployed_unit(unit_id: String, cell: Vector2i) -> void:
+	var unit := _unit_by_id(unit_id)
+	if unit.is_empty():
+		return
+	if not _is_inside_board(cell) or not GameConfig.in_deployment_zone(unit["team"], cell):
+		status_text = "Units can only be deployed inside the blue zone."
+	elif terrain.has(cell) and Terrain.blocks_movement(terrain, cell):
+		status_text = "That square is blocked by terrain."
+	elif cell != unit["pos"] and not _cell_is_empty(cell):
+		status_text = "That square is occupied."
+	else:
+		unit["pos"] = cell
+		status_text = "%s deployed to %s." % [unit["kind"], _cell_name(cell)]
+	_refresh_visibility()
 
 
 func _refresh_visibility() -> void:
@@ -117,6 +149,8 @@ func _refresh_visibility() -> void:
 
 
 func _is_unit_hidden(unit: Dictionary) -> bool:
+	if unit["team"] == "enemy" and deploying:
+		return true
 	return not game_over and unit["team"] == "enemy" and not visible_enemy_ids.has(unit["id"])
 
 
@@ -185,6 +219,10 @@ func _gui_input(event: InputEvent) -> void:
 		if debug_input:
 			debug_mouse = event.position
 			queue_redraw()
+		if deploying and not drag_unit_id.is_empty():
+			drag_mouse = event.position
+			queue_redraw()
+			return
 		var hovered_id := ""
 		if _board_rect().has_point(event.position):
 			var hovered_unit := _unit_at(_cell_from_position(event.position))
@@ -194,8 +232,21 @@ func _gui_input(event: InputEvent) -> void:
 			hovered_unit_id = hovered_id
 			queue_redraw()
 		return
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not drag_unit_id.is_empty():
+		_drop_deployed_unit(drag_unit_id, _cell_from_position(event.position) if _board_rect().has_point(event.position) else Vector2i(-1, -1))
+		drag_unit_id = ""
+		queue_redraw()
+		return
 	if not event is InputEventMouseButton or not event.pressed:
 		return
+	if deploying and event.button_index == MOUSE_BUTTON_LEFT and _board_rect().has_point(event.position):
+		var grabbed := _unit_at(_cell_from_position(event.position))
+		if not grabbed.is_empty() and grabbed["team"] == "player":
+			drag_unit_id = grabbed["id"]
+			drag_mouse = event.position
+			status_text = "Drop %s inside the blue zone." % grabbed["kind"]
+			queue_redraw()
+			return
 	if _battle_log_rect().has_point(event.position - PANEL_OFFSET):
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			battle_log_scroll = mini(battle_log_scroll + 1, maxi(0, battle_log.size() - BATTLE_LOG_VISIBLE_LINES))
@@ -245,6 +296,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if game_over and _button_rect("restart").has_point(click):
 		_start_battle()
+	elif deploying and _button_rect("lock").has_point(panel_click):
+		_end_deployment()
 	elif _button_rect("lock").has_point(panel_click):
 		_lock_and_resolve()
 	elif _button_rect("undo").has_point(panel_click):
@@ -419,7 +472,7 @@ func _clear_plan() -> void:
 
 
 func _handle_board_click(cell: Vector2i) -> void:
-	if game_over or orders_locked:
+	if game_over or orders_locked or deploying:
 		return
 	var clicked := _unit_at(cell)
 	var selected_for_move := _unit_by_id(selected_unit_id)
@@ -553,15 +606,12 @@ func _remember_enemy_actions(
 ) -> void:
 	previous_enemy_defenders.clear()
 	previous_enemy_attack_sources.clear()
-	previous_enemy_charges.clear()
 	for unit_id in enemy_orders:
 		# Orders of enemies that were never in sight this round stay secret.
 		if not game_over and not seen_before.has(unit_id) and not seen_after.has(unit_id):
 			continue
 		var order := BattleRules.get_order(enemy_orders, unit_id)
 		var enemy := _snapshot_unit_by_id(unit_id, snapshot)
-		if order.kind == BattleOrder.Kind.CHARGE and not enemy.is_empty():
-			previous_enemy_charges.append({"origin": enemy["pos"], "destination": order.target})
 		if order.kind == BattleOrder.Kind.DEFEND and not enemy.is_empty() and _unit_can_defend(enemy):
 			previous_enemy_defenders[unit_id] = true
 		elif order.kind == BattleOrder.Kind.ATTACK:
@@ -933,6 +983,10 @@ func _draw_board(font: Font) -> void:
 			var color := Color(0.21, 0.25, 0.25) if (x + y) % 2 == 0 else Color(0.17, 0.21, 0.21)
 			if cell == OBJECTIVE:
 				color = Color(0.49, 0.38, 0.18)
+			if deploying and GameConfig.in_deployment_zone("player", cell):
+				color = color.lerp(PLAYER_COLOR, 0.22)
+			elif deploying and GameConfig.in_deployment_zone("enemy", cell):
+				color = color.lerp(ENEMY_COLOR, 0.14)
 			var mode_flags := _selected_mode_flags(selected, cell)
 			if mode_flags["fire"]:
 				color = color.lerp(Color(0.82, 0.16, 0.16), 0.48)
@@ -974,7 +1028,7 @@ func _draw_board(font: Font) -> void:
 
 	_draw_terrain(font)
 	for unit in units:
-		if _is_unit_hidden(unit):
+		if _is_unit_hidden(unit) or unit["id"] == drag_unit_id:
 			continue
 		var center: Vector2 = BOARD_ORIGIN + (Vector2(unit["pos"]) + Vector2(0.5, 0.5)) * DRAW_CELL
 		var team_color: Color = PLAYER_COLOR if unit["team"] == "player" else ENEMY_COLOR
@@ -1004,6 +1058,12 @@ func _draw_board(font: Font) -> void:
 
 	_draw_order_markers(font)
 	_end_board_space()
+	if deploying and not drag_unit_id.is_empty():
+		var dragged := _unit_by_id(drag_unit_id)
+		if not dragged.is_empty():
+			draw_circle(drag_mouse, CELL_SIZE * 0.62, PLAYER_COLOR)
+			draw_arc(drag_mouse, CELL_SIZE * 0.72, 0.0, TAU, 36, Color(0.96, 0.95, 0.87), 2.0)
+			_text(font, drag_mouse + Vector2(-6, 6), _kind_initial(dragged), 18, Color(0.08, 0.10, 0.12))
 	_draw_unit_inspector(font)
 	draw_rect(_board_rect(), PANEL_EDGE, false, 2.0)
 
@@ -1256,17 +1316,6 @@ func _draw_attack_markers(font: Font) -> void:
 			if not target.is_empty() and not attacker.is_empty() and not _is_unit_hidden(attacker):
 				_draw_attack_link(font, attacker, target)
 	else:
-		for charge in previous_enemy_charges:
-			for cell in _movement_path(charge["origin"], charge["destination"]):
-				_draw_action_cell_overlay(font, cell, "charge")
-		for target_id in previous_enemy_attack_sources:
-			var target := _unit_by_id(target_id)
-			if target.is_empty():
-				continue
-			for attacker_id in previous_enemy_attack_sources[target_id]:
-				var attacker := _unit_by_id(attacker_id)
-				if not attacker.is_empty() and not _is_unit_hidden(attacker):
-					_draw_attack_link(font, attacker, target)
 		if not inspected_unit_id.is_empty():
 			var inspected_unit := _unit_by_id(inspected_unit_id)
 			var inspected_order := BattleOrder.new()
@@ -1504,9 +1553,9 @@ func _draw_panel(font: Font) -> void:
 	_draw_army_morale(font)
 	_text(font, Vector2(588, 146), status_text, 15, Color(0.91, 0.84, 0.62))
 
-	_draw_button(font, "lock", "RESOLVE ROUND" if orders_locked else "LOCK PLANS", orders_locked)
-	_draw_button(font, "undo", "UNDO", false, orders_locked or order_history.is_empty())
-	_draw_button(font, "replan", "REPLAN", false, orders_locked or player_orders.is_empty())
+	_draw_button(font, "lock", "START BATTLE" if deploying else ("RESOLVE ROUND" if orders_locked else "LOCK PLANS"), orders_locked or deploying)
+	_draw_button(font, "undo", "UNDO", false, deploying or orders_locked or order_history.is_empty())
+	_draw_button(font, "replan", "REPLAN", false, deploying or orders_locked or player_orders.is_empty())
 	_draw_button(font, "rules", "RULES", show_rules)
 	var selected := _unit_by_id(selected_unit_id)
 	if selected.is_empty():

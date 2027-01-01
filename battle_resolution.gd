@@ -54,6 +54,7 @@ func _resolve(
 ) -> Dictionary:
 	_units = BattleRules.copy_units(round_start)
 	_terrain = terrain.duplicate()
+	_smoke_cells = []
 	_board_size = board_size
 	_objective = objective
 	_rng = rng

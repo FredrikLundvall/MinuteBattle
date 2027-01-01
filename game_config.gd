@@ -7,11 +7,18 @@ extends RefCounted
 # Board and scale (1 square = 10 m, 1 round = 15 s).
 const BOARD_SIZE := 30
 const OBJECTIVE := Vector2i(14, 14)
-const OBJECTIVE_ROUNDS_TO_WIN := 5
+const OBJECTIVE_ROUNDS_TO_WIN := 4
 
 # Each side may give orders to this many units per round (the rest hold position).
-const COMMAND_POINTS := 2
-const VISION_RANGE := 20
+const COMMAND_POINTS := 4
+const VISION_RANGE := 19
+
+# Deployment zones: inclusive-start rectangles (x, y, width, height) in board cells, one per team.
+# Units may be dragged anywhere inside their own zone before round 1; terrain may lie inside it.
+const DEPLOYMENT_ZONES := {
+	"player": Rect2i(0, 22, 30, 8),
+	"enemy": Rect2i(0, 0, 30, 8),
+}
 
 # Starting armies: one unit of each entry per side, placed on its home edge at column x.
 # Blue starts on the bottom edge facing north, Red on the top edge facing south.
@@ -50,6 +57,10 @@ const ARMY_MORALE := 30
 const ARMY_ROUT_LOSS := 4
 const ARMY_DEFEAT_LOSS := 3
 const ARMY_OBJECTIVE_DRAIN := 2
+
+
+static func in_deployment_zone(team: String, cell: Vector2i) -> bool:
+	return DEPLOYMENT_ZONES[team].has_point(cell)
 
 
 static func spawn_units() -> Array[Dictionary]:
