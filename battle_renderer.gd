@@ -181,6 +181,9 @@ func _draw_morale_bar(origin: Vector2, unit: Dictionary) -> void:
 func _draw_terrain(font: Font) -> void:
 	for cell in _game.terrain:
 		var definition: Dictionary = Terrain.TYPES[_game.terrain[cell]]
+		# Smoke on squares Blue cannot see would reveal where fire came from, so it stays hidden.
+		if definition.get("hidden_in_fog", false) and not _game.game_over and not _game.visible_cells.has(cell):
+			continue
 		var cell_rect := Rect2(BOARD_ORIGIN + Vector2(cell) * DRAW_CELL, Vector2(DRAW_CELL, DRAW_CELL))
 		var tile_rect := cell_rect.grow(-5.0)
 		_game.draw_rect(tile_rect, definition["color"])
