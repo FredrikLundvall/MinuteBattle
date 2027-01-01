@@ -469,6 +469,8 @@ func _draw_panel(font: Font) -> void:
 	_draw_army_morale(font)
 	_text(font, Vector2(588, 146), _game.status_text, 15, Color(0.91, 0.84, 0.62))
 
+	if _game.deploying:
+		_draw_button(font, "new_location", "NEW LOCATION", false)
 	_draw_button(font, "lock", "START BATTLE" if _game.deploying else ("RESOLVE ROUND" if _game.orders_locked else "LOCK PLANS"), _game.orders_locked or _game.deploying)
 	_draw_button(font, "replan", "REPLAN", false, _game.deploying or _game.orders_locked or _game.player_orders.is_empty())
 	_draw_button(font, "rules", "RULES", _game.show_rules)

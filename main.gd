@@ -102,6 +102,15 @@ func _start_battle() -> void:
 	queue_redraw()
 
 
+# Re-rolls the terrain during deployment only; units keep their deployed positions.
+func _new_location() -> void:
+	_generate_terrain()
+	_prepare_enemy_plan()
+	status_text = "New location generated. Deploy your units, then Start Battle."
+	_refresh_visibility()
+	queue_redraw()
+
+
 func _end_deployment() -> void:
 	deploying = false
 	drag_unit_id = ""
@@ -304,6 +313,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if game_over and _button_rect("restart").has_point(click):
 		_start_battle()
+	elif deploying and _button_rect("new_location").has_point(panel_click):
+		_new_location()
 	elif deploying and _button_rect("lock").has_point(panel_click):
 		_end_deployment()
 	elif _button_rect("lock").has_point(panel_click):
@@ -720,6 +731,8 @@ func _button_rect(button_name: String) -> Rect2:
 			return Rect2(830, 174, 82, 42)
 		"restart":
 			return Rect2(410, 580, 240, 48)
+		"new_location":
+			return Rect2(574, 222, 180, 42)
 	return Rect2()
 
 
