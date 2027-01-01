@@ -197,13 +197,13 @@ func _cell_is_in_field_of_fire(unit: Dictionary, cell: Vector2i) -> bool:
 	return (
 		cell != unit["pos"]
 		and BattleRules.in_attack_range(unit, unit["pos"], cell)
-		and _game._is_in_field_of_fire(unit["pos"], cell, unit["facing"])
+		and BattleRules.is_in_field_of_fire(unit["pos"], cell, unit["facing"])
 		and BattleRules.has_line_of_sight(unit["pos"], cell, _game.terrain)
 	)
 
 
 func _unit_has_defend_shield(unit: Dictionary) -> bool:
-	if not _game._unit_can_defend(unit):
+	if not BattleRules.can_defend(unit):
 		return false
 	if unit["team"] == "player":
 		var order := BattleRules.get_order(_game.player_orders, unit["id"])
@@ -318,12 +318,12 @@ func _unit_inspector_rect() -> Rect2:
 
 
 func _refresh_hover_flag_cache() -> void:
-	var state := "%d|%s|%s" % [_game.round_number, str(_game.units), str(_game.terrain)]
-	var signature := "%s|%s" % [_game.hovered_unit_id, state]
+	var state := hash(_game.units) ^ hash(_game.terrain)
+	var signature := "%s|%d|%d" % [_game.hovered_unit_id, _game.round_number, state]
 	if signature != _hover_flags_signature:
 		_hover_flags_signature = signature
 		_hover_flags_cache.clear()
-	var mode_signature := "%s|%s|%s" % [_game.selected_unit_id, _game.action_mode, state]
+	var mode_signature := "%s|%s|%d|%d" % [_game.selected_unit_id, _game.action_mode, _game.round_number, state]
 	if mode_signature != _mode_flags_signature:
 		_mode_flags_signature = mode_signature
 		_mode_flags_cache.clear()
@@ -401,17 +401,7 @@ func _attack_destination(order: BattleOrder) -> Dictionary:
 
 func _draw_attack_link(font: Font, attacker: Dictionary, target: Dictionary) -> void:
 	# Same look as the hover "F" (field of fire) squares, along the line of fire up to the target.
-	var origin: Vector2i = attacker["pos"]
-	var destination: Vector2i = target["pos"]
-	var start := Vector2(origin) + Vector2(0.5, 0.5)
-	var end := Vector2(destination) + Vector2(0.5, 0.5)
-	var cells: Array[Vector2i] = []
-	for i in range(1, 65):
-		var point := start.lerp(end, float(i) / 64.0)
-		var cell := Vector2i(floori(point.x), floori(point.y))
-		if cell != origin and cell not in cells:
-			cells.append(cell)
-	for cell in cells:
+	for cell in BattleRules.line_of_fire_cells(attacker["pos"], target["pos"]):
 		_draw_action_cell_overlay(font, cell, "fire")
 
 
@@ -499,9 +489,9 @@ func _draw_charge_preview(font: Font) -> void:
 	var preview := _charge_preview(charge_unit, charge_order.target)
 	var path: Array[Vector2i] = preview["path"]
 	var path_names := PackedStringArray()
-	path_names.append(_game._cell_name(charge_unit["pos"]))
+	path_names.append(BattleRules.cell_name(charge_unit["pos"], BOARD_SIZE))
 	for cell in path:
-		path_names.append(_game._cell_name(cell))
+		path_names.append(BattleRules.cell_name(cell, BOARD_SIZE))
 	_text(font, Vector2(588, 466), "Path: %s" % " -> ".join(path_names), 12, INK)
 	var encounters: Array[Dictionary] = preview["encounters"]
 	var hit_summary := "No blocker; reaches destination."
@@ -514,7 +504,7 @@ func _draw_charge_preview(font: Font) -> void:
 		if encounters.size() > 1:
 			hit_summary += " Then %d more target(s)." % (encounters.size() - 1)
 	var stop_cell: Vector2i = preview["stopping_cell"]
-	_text(font, Vector2(588, 482), "Expected: %s Stop at %s." % [hit_summary, _game._cell_name(stop_cell)], 12, INK)
+	_text(font, Vector2(588, 482), "Expected: %s Stop at %s." % [hit_summary, BattleRules.cell_name(stop_cell, BOARD_SIZE)], 12, INK)
 	var uncertainty := "Survivors stop; defeated flank/rear blockers are passed."
 	if preview["defend_unknown"]:
 		uncertainty = "Enemy Defend unknown; assumes none. " + uncertainty
@@ -522,7 +512,7 @@ func _draw_charge_preview(font: Font) -> void:
 
 
 func _charge_preview(charger: Dictionary, destination: Vector2i) -> Dictionary:
-	var path: Array[Vector2i] = _game._movement_path(charger["pos"], destination)
+	var path: Array[Vector2i] = BattleRules.movement_path(charger["pos"], destination)
 	var encounters: Array[Dictionary] = []
 	var projected_damage: Dictionary = {}
 	var stopping_cell: Vector2i = destination
@@ -546,8 +536,8 @@ func _charge_preview(charger: Dictionary, destination: Vector2i) -> Dictionary:
 			defender_order = BattleRules.get_order(_game.player_orders, blocker["id"])
 		elif _game.orders_locked:
 			defender_order = BattleRules.get_order(_game.locked_enemy_orders, blocker["id"])
-		var defended: bool = defender_order.kind == BattleOrder.Kind.DEFEND and _game._unit_can_defend(blocker)
-		if blocker["team"] == "enemy" and not _game.orders_locked and _game._unit_can_defend(blocker):
+		var defended: bool = defender_order.kind == BattleOrder.Kind.DEFEND and BattleRules.can_defend(blocker)
+		if blocker["team"] == "enemy" and not _game.orders_locked and BattleRules.can_defend(blocker):
 			defend_unknown = true
 		var base_damage := 1 if defended else 2
 		var damage := base_damage * multiplier
@@ -621,12 +611,12 @@ func _draw_panel(font: Font) -> void:
 	else:
 		_text(font, Vector2(588, 286), "Selected: %s  |  HP %d/%d  |  Morale %d  |  Weight %d" % [selected["kind"], selected["hp"], UnitTypes.stat(selected, "hp"), BattleRules.morale_of(selected), selected["weight"]], 16, PLAYER_COLOR)
 		var movement_summary := "Move %d/march %d" % [
-			_game._movement_range(selected), floori(_game._movement_range(selected) / 2.0),
+			BattleRules.movement_range(selected), floori(BattleRules.movement_range(selected) / 2.0),
 		]
 		if BattleRules.can_charge(selected):
-			movement_summary += " | Charge %d" % _game._charge_range(selected)
+			movement_summary += " | Charge %d" % BattleRules.charge_range(selected)
 		_text(font, Vector2(588, 312), "%s | Range %d | Facing %s" % [
-			movement_summary, _game._attack_range(selected), _game._facing_name(_planned_facing(selected)),
+			movement_summary, BattleRules.attack_range(selected), BattleRules.facing_name(_planned_facing(selected)),
 		], 14, MUTED)
 
 	_text(font, Vector2(588, 350), "BLUE PLAN", 14, PLAYER_COLOR)
@@ -771,9 +761,9 @@ func _planned_facing(unit: Dictionary) -> Vector2i:
 	if order.kind == BattleOrder.Kind.ROTATE_180 and UnitTypes.has_action(unit, "rotate_180"):
 		return -unit["facing"]
 	if order.kind == BattleOrder.Kind.ROTATE_CW:
-		return _game._rotate_facing_clockwise(unit["facing"])
+		return BattleRules.rotate_facing_clockwise(unit["facing"])
 	if order.kind == BattleOrder.Kind.ROTATE_CCW:
-		return _game._rotate_facing_counterclockwise(unit["facing"])
+		return BattleRules.rotate_facing_counterclockwise(unit["facing"])
 	return unit["facing"]
 
 

@@ -125,10 +125,6 @@ const TYPES := {
 }
 
 
-static func kind_names() -> Array:
-	return TYPES.keys()
-
-
 static func stat(unit: Dictionary, key: String):
 	return kind_stat(str(unit.get("kind", "")), key)
 

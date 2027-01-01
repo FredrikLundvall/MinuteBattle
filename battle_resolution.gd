@@ -115,13 +115,13 @@ func _resolve(
 			continue
 		var winner_id := _collision_winner(contenders, target, round_start)
 		if BattleRules.occupied_by_living_unit(_units, target, winner_id, overrun_damage_by_target):
-			log_lines.append("Collision at %s blocked; cell was occupied." % _cell_name(target))
+			log_lines.append("Collision at %s blocked; cell was occupied." % BattleRules.cell_name(target, _board_size))
 			continue
 
 		valid_moves[winner_id] = target
 		assigned_destinations[target] = true
 		log_lines.append("%s won the contested cell at %s." % [
-			BattleRules.unit_name(winner_id, round_start), _cell_name(target),
+			BattleRules.unit_name(winner_id, round_start), BattleRules.cell_name(target, _board_size),
 		])
 		for unit_id in contenders:
 			if unit_id == winner_id:
@@ -134,15 +134,15 @@ func _resolve(
 			)
 			if fallback == Vector2i(-1, -1):
 				log_lines.append("%s stayed at %s; no adjacent fallback cell was free." % [
-					BattleRules.unit_name(unit_id, round_start), _cell_name(original_position),
+					BattleRules.unit_name(unit_id, round_start), BattleRules.cell_name(original_position, _board_size),
 				])
 				continue
 			valid_moves[unit_id] = fallback
 			assigned_destinations[fallback] = true
 			log_lines.append("%s was displaced from %s to %s." % [
 				BattleRules.unit_name(unit_id, round_start),
-				_cell_name(original_position),
-				_cell_name(fallback),
+				BattleRules.cell_name(original_position, _board_size),
+				BattleRules.cell_name(fallback, _board_size),
 			])
 
 	for target in destination_units:
@@ -153,8 +153,8 @@ func _resolve(
 		if BattleRules.occupied_by_living_unit(_units, target, unit_id, overrun_damage_by_target):
 			log_lines.append("%s's move from %s to %s was blocked by an occupied cell." % [
 				BattleRules.unit_name(unit_id, round_start),
-				_cell_name(BattleRules.unit_by_id(round_start, unit_id)["pos"]),
-				_cell_name(target),
+				BattleRules.cell_name(BattleRules.unit_by_id(round_start, unit_id)["pos"], _board_size),
+				BattleRules.cell_name(target, _board_size),
 			])
 			continue
 		valid_moves[unit_id] = target
@@ -171,14 +171,14 @@ func _resolve(
 		)
 		log_lines.append("%s moved from %s to %s facing %s." % [
 			BattleRules.unit_name(unit_id, round_start),
-			_cell_name(origin),
-			_cell_name(moving_unit["pos"]),
+			BattleRules.cell_name(origin, _board_size),
+			BattleRules.cell_name(moving_unit["pos"], _board_size),
 			BattleRules.facing_name(moving_unit["facing"]),
 		])
 		if proposed_moves.has(unit_id) and proposed_moves[unit_id] != moving_unit["pos"]:
 			log_lines.append("%s stopped short of its ordered destination at %s." % [
 				BattleRules.unit_name(unit_id, round_start),
-				_cell_name(moving_unit["pos"]),
+				BattleRules.cell_name(moving_unit["pos"], _board_size),
 			])
 
 	for unit in round_start:
@@ -200,7 +200,7 @@ func _resolve(
 		)
 		log_lines.append("%s at %s rotated %s from %s to %s." % [
 			BattleRules.unit_name(unit["id"], round_start),
-			_cell_name(rotating_unit["pos"]),
+			BattleRules.cell_name(rotating_unit["pos"], _board_size),
 			direction,
 			BattleRules.facing_name(old_facing),
 			BattleRules.facing_name(rotating_unit["facing"]),
@@ -240,18 +240,18 @@ func _resolve(
 		if not BattleRules.in_attack_range(attacker, attacker["pos"], target["pos"]):
 			log_lines.append("%s %s -> %s %s facing %s: out of range, 0 dmg." % [
 				BattleRules.unit_name(attacker["id"], round_start),
-				_cell_name(attacker_position),
+				BattleRules.cell_name(attacker_position, _board_size),
 				BattleRules.unit_name(target_id, round_start),
-				_cell_name(target_position),
+				BattleRules.cell_name(target_position, _board_size),
 				attack_facing,
 			])
 			continue
 		if not BattleRules.is_in_field_of_fire(attacker_position, target_position, attacker["facing"]):
 			log_lines.append("%s %s -> %s %s facing %s: outside 45-degree field of fire, 0 dmg." % [
 				BattleRules.unit_name(attacker["id"], round_start),
-				_cell_name(attacker_position),
+				BattleRules.cell_name(attacker_position, _board_size),
 				BattleRules.unit_name(target_id, round_start),
-				_cell_name(target_position),
+				BattleRules.cell_name(target_position, _board_size),
 				attack_facing,
 			])
 			continue
@@ -263,7 +263,7 @@ func _resolve(
 		):
 			log_lines.append("%s %s -> %s: terrain blocks the attack, 0 dmg." % [
 				BattleRules.unit_name(attacker["id"], round_start),
-				_cell_name(attacker_position),
+				BattleRules.cell_name(attacker_position, _board_size),
 				BattleRules.unit_name(target_id, round_start),
 			])
 			continue
@@ -286,7 +286,7 @@ func _resolve(
 				BattleRules.unit_name(attacker["id"], round_start),
 				BattleRules.unit_name(target_id, round_start),
 				BattleRules.unit_name(hit_target_id, round_start),
-				_cell_name(hit_target["pos"]),
+				BattleRules.cell_name(hit_target["pos"], _board_size),
 			])
 		var hit_target_order := BattleRules.order_for(hit_target, blue_orders, enemy_orders)
 		var defended: bool = hit_target_order.kind == BattleOrder.Kind.DEFEND and BattleRules.can_defend(hit_target)
@@ -318,9 +318,9 @@ func _resolve(
 			])
 		var attack_result := "%s %s -> %s %s facing %s: %d dmg." % [
 			BattleRules.unit_name(attacker["id"], round_start),
-			_cell_name(attacker_position),
+			BattleRules.cell_name(attacker_position, _board_size),
 			BattleRules.unit_name(hit_target_id, round_start),
-			_cell_name(hit_target["pos"]),
+			BattleRules.cell_name(hit_target["pos"], _board_size),
 			attack_facing,
 			damage,
 		]
@@ -360,7 +360,7 @@ func _resolve(
 		log_lines.append("DAMAGE_SUMMARY|%s|%s at %s: %s = %d total; %d HP left." % [
 			damaged["team"],
 			"%s %s" % [team_name, damaged["kind"]],
-			_cell_name(BattleRules.unit_by_id(round_start, target_id)["pos"]),
+			BattleRules.cell_name(BattleRules.unit_by_id(round_start, target_id)["pos"], _board_size),
 			" + ".join(damage_terms),
 			damage_by_target[target_id],
 			maxi(damaged["hp"], 0),
@@ -375,7 +375,7 @@ func _resolve(
 		BattleRules.remove_unit(_units, unit_id)
 		log_lines.append("%s was defeated at %s." % [
 			BattleRules.unit_name(unit_id, round_start),
-			_cell_name(BattleRules.unit_by_id(round_start, unit_id)["pos"]),
+			BattleRules.cell_name(BattleRules.unit_by_id(round_start, unit_id)["pos"], _board_size),
 		])
 	# A spike lands at the end of the round, so the cannon still gets its shot in this resolution.
 	for unit_id in _spike_targets:
@@ -420,12 +420,12 @@ func _resolve(
 		])
 
 	if objective_unit.is_empty():
-		log_lines.append("Objective at %s is uncontrolled." % _cell_name(_objective))
+		log_lines.append("Objective at %s is uncontrolled." % BattleRules.cell_name(_objective, _board_size))
 	else:
 		var hold_count := next_player_rounds if objective_unit["team"] == "player" else next_enemy_rounds
 		log_lines.append("%s controls objective at %s (%d/%d rounds)." % [
 			BattleRules.unit_name(objective_unit["id"], round_start),
-			_cell_name(_objective),
+			BattleRules.cell_name(_objective, _board_size),
 			hold_count,
 			objective_rounds_to_win,
 		])
@@ -599,14 +599,14 @@ func _resolve_cavalry_charges(
 					stopped[unit_id] = true
 					log_lines.append("%s's charge was blocked at %s; the unit is outside the charge field of fire." % [
 						BattleRules.unit_name(unit_id, round_start),
-						_cell_name(previous_cell),
+						BattleRules.cell_name(previous_cell, _board_size),
 					])
 					break
 				if blocker["team"] == unit["team"]:
 					stopped[unit_id] = true
 					log_lines.append("%s was blocked at %s by friendly %s; normal collision rules apply." % [
 						BattleRules.unit_name(unit_id, round_start),
-						_cell_name(previous_cell),
+						BattleRules.cell_name(previous_cell, _board_size),
 						BattleRules.unit_name(blocker["id"], round_start),
 					])
 					break
@@ -724,7 +724,7 @@ func _resolve_cavalry_charges(
 				BattleRules.unit_name(attempt["unit_id"], round_start),
 				recipient,
 				attempt["direction"],
-				_cell_name(attempt["cell"]),
+				BattleRules.cell_name(attempt["cell"], _board_size),
 				formula,
 			])
 			if attempt["counter_damage"] > 0:
@@ -808,7 +808,7 @@ func _apply_penetrating_hits(
 		log_lines.append("%s's shot penetrates to %s at %s: %d dmg%s%s." % [
 			BattleRules.unit_name(attacker["id"], round_start),
 			BattleRules.unit_name(unit_id, round_start),
-			_cell_name(cell),
+			BattleRules.cell_name(cell, _board_size),
 			damage,
 			" (Defend)" if defended else "",
 			" (moved through the line of fire: half damage)" if crossed_line else "",
@@ -846,7 +846,7 @@ func _fire_at_ground(attacker: Dictionary, aim: Vector2i, round_start: Array[Dic
 		or not BattleRules.has_line_of_sight(origin, aim, _terrain)
 	):
 		log_lines.append("%s %s -> %s: out of range, arc or sight; no shot." % [
-			attacker_name, _cell_name(origin), _cell_name(aim),
+			attacker_name, BattleRules.cell_name(origin, _board_size), BattleRules.cell_name(aim, _board_size),
 		])
 		return
 	if BattleRules.needs_reload(attacker):
@@ -858,9 +858,9 @@ func _fire_at_ground(attacker: Dictionary, aim: Vector2i, round_start: Array[Dic
 	if Terrain.max_hp(terrain_id) > 0 and UnitTypes.stat(attacker, "breaches_walls"):
 		var damage := BattleRules.attack_damage(attacker)
 		_wall_damage[aim] = int(_wall_damage.get(aim, 0)) + damage
-		log_lines.append("%s %s -> wall at %s: %d dmg." % [attacker_name, _cell_name(origin), _cell_name(aim), damage])
+		log_lines.append("%s %s -> wall at %s: %d dmg." % [attacker_name, BattleRules.cell_name(origin, _board_size), BattleRules.cell_name(aim, _board_size), damage])
 	else:
-		log_lines.append("%s %s -> empty square %s: no damage, smoke only." % [attacker_name, _cell_name(origin), _cell_name(aim)])
+		log_lines.append("%s %s -> empty square %s: no damage, smoke only." % [attacker_name, BattleRules.cell_name(origin, _board_size), BattleRules.cell_name(aim, _board_size)])
 
 
 const NO_CELL := Vector2i(-1, -1)
@@ -918,7 +918,7 @@ func _resolve_overwatch(
 		log_lines.append("%s overwatch -> %s at %s: %d dmg." % [
 			watcher_name,
 			BattleRules.unit_name(target_id, round_start),
-			_cell_name(best_cell),
+			BattleRules.cell_name(best_cell, _board_size),
 			damage,
 		])
 
@@ -961,10 +961,10 @@ func _apply_wall_damage(log_lines: Array[String]) -> void:
 		if remaining <= 0:
 			_terrain.erase(cell)
 			_wall_hp.erase(cell)
-			log_lines.append("Wall at %s is destroyed." % _cell_name(cell))
+			log_lines.append("Wall at %s is destroyed." % BattleRules.cell_name(cell, _board_size))
 		else:
 			_wall_hp[cell] = remaining
-			log_lines.append("Wall at %s has %d of %d HP left." % [_cell_name(cell), remaining, max_hp])
+			log_lines.append("Wall at %s has %d of %d HP left." % [BattleRules.cell_name(cell, _board_size), remaining, max_hp])
 
 
 func _update_smoke() -> void:
@@ -985,10 +985,6 @@ func _add_damage_source(sources_by_target: Dictionary, target_id: String, source
 	if not sources_by_target.has(target_id):
 		sources_by_target[target_id] = []
 	sources_by_target[target_id].append("%s %d" % [source, damage])
-
-
-func _cell_name(cell: Vector2i) -> String:
-	return BattleRules.cell_name(cell, _board_size)
 
 
 func _collision_winner(contenders: Array, target: Vector2i, snapshot: Array[Dictionary]) -> String:

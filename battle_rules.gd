@@ -43,10 +43,6 @@ static func visible_enemy_ids(
 	return BattleVisibility.visible_enemy_ids(units, team, terrain, board_size)
 
 
-static func order_priority(order: BattleOrder) -> int:
-	return BattleOrderRules.order_priority(order)
-
-
 static func limit_orders(orders: Dictionary, limit: int, rng: RandomNumberGenerator) -> Dictionary:
 	return BattleOrderRules.limit_orders(orders, limit, rng)
 
@@ -147,10 +143,6 @@ static func rotate_facing_counterclockwise(facing: Vector2i) -> Vector2i:
 	return BattleGeometry.rotate_facing_counterclockwise(facing)
 
 
-static func facing_toward(origin: Vector2i, target: Vector2i, current_facing: Vector2i) -> Vector2i:
-	return BattleGeometry.facing_toward(origin, target, current_facing)
-
-
 static func facing_after_move(
 	unit: Dictionary,
 	destination: Vector2i,
@@ -172,10 +164,6 @@ static func walk_path(
 	board_size: int
 ) -> Array[Vector2i]:
 	return BattleGeometry.walk_path(origin, destination, terrain, board_size)
-
-
-static func is_path_clear(origin: Vector2i, destination: Vector2i, terrain: Dictionary) -> bool:
-	return BattleGeometry.is_path_clear(origin, destination, terrain)
 
 
 static func is_in_field_of_fire(origin: Vector2i, target: Vector2i, facing: Vector2i) -> bool:

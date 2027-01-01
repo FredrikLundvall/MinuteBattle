@@ -118,7 +118,7 @@ func _drop_deployed_unit(unit_id: String, cell: Vector2i) -> void:
 	var unit := _unit_by_id(unit_id)
 	if unit.is_empty():
 		return
-	if not _is_inside_board(cell) or not GameConfig.in_deployment_zone(unit["team"], cell):
+	if not BattleRules.is_inside_board(cell, BOARD_SIZE) or not GameConfig.in_deployment_zone(unit["team"], cell):
 		status_text = "Units can only be deployed inside the blue zone."
 	elif terrain.has(cell) and Terrain.blocks_movement(terrain, cell):
 		status_text = "That square is blocked by terrain."
@@ -126,7 +126,7 @@ func _drop_deployed_unit(unit_id: String, cell: Vector2i) -> void:
 		status_text = "That square is occupied."
 	else:
 		unit["pos"] = cell
-		status_text = "%s deployed to %s." % [unit["kind"], _cell_name(cell)]
+		status_text = "%s deployed to %s." % [unit["kind"], BattleRules.cell_name(cell, BOARD_SIZE)]
 	_refresh_visibility()
 
 
@@ -169,7 +169,7 @@ func _generate_terrain() -> void:
 			var cells: Array[Vector2i] = []
 			for offset in range(length):
 				var cell := start + direction * offset
-				if not _is_inside_board(cell) or _is_near_any(cell, terrain.keys()) or _is_near_any(cell, protected_cells):
+				if not BattleRules.is_inside_board(cell, BOARD_SIZE) or _is_near_any(cell, terrain.keys()) or _is_near_any(cell, protected_cells):
 					cells.clear()
 					break
 				cells.append(cell)
@@ -182,7 +182,7 @@ func _generate_terrain() -> void:
 
 func _is_near_any(cell: Vector2i, others: Array) -> bool:
 	for other in others:
-		if _manhattan(cell, other) <= 1:
+		if BattleRules.manhattan(cell, other) <= 1:
 			return true
 	return false
 
@@ -476,7 +476,7 @@ func _handle_board_click(cell: Vector2i) -> void:
 		var selected := _unit_by_id(selected_unit_id)
 		if selected.is_empty():
 			status_text = "Select one of your units first."
-		elif not _is_inside_board(cell) or cell == selected["pos"]:
+		elif not BattleRules.is_inside_board(cell, BOARD_SIZE) or cell == selected["pos"]:
 			status_text = "Choose another cell on the board."
 		elif not _can_unit_move_to(selected, cell, units, keep_facing):
 			if BattleRules.walk_path(selected["pos"], cell, terrain, BOARD_SIZE).is_empty():
@@ -486,13 +486,13 @@ func _handle_board_click(cell: Vector2i) -> void:
 			else:
 				status_text = "Choose an empty cell; cavalry can target occupied squares."
 		elif _set_player_order(selected_unit_id, BattleOrder.move_to(cell, keep_facing)):
-			status_text = "%s will %s to %s." % [selected["kind"], "flank-march" if keep_facing else "move", _cell_name(cell)]
+			status_text = "%s will %s to %s." % [selected["kind"], "flank-march" if keep_facing else "move", BattleRules.cell_name(cell, BOARD_SIZE)]
 			action_mode = ""
 	elif action_mode == "attack":
 		var attacker := _unit_by_id(selected_unit_id)
-		if clicked.is_empty() and not attacker.is_empty() and _is_inside_board(cell) and BattleRules.can_fire_at_cell(attacker, cell, units, terrain, BOARD_SIZE):
+		if clicked.is_empty() and not attacker.is_empty() and BattleRules.is_inside_board(cell, BOARD_SIZE) and BattleRules.can_fire_at_cell(attacker, cell, units, terrain, BOARD_SIZE):
 			if _set_player_order(selected_unit_id, BattleOrder.attack_cell(cell)):
-				status_text = "%s will fire at %s." % [attacker["kind"], _cell_name(cell)]
+				status_text = "%s will fire at %s." % [attacker["kind"], BattleRules.cell_name(cell, BOARD_SIZE)]
 				action_mode = ""
 		elif clicked.is_empty() or clicked["team"] != "enemy":
 			status_text = "Choose an enemy unit, or an empty square in range and arc to fire at."
@@ -515,7 +515,7 @@ func _handle_board_click(cell: Vector2i) -> void:
 		elif not _can_unit_charge_to(charger, cell):
 			status_text = "Choose a charge destination within range and the 45-degree field of fire."
 		elif _set_player_order(selected_unit_id, BattleOrder.charge_to(cell)):
-			status_text = "Cavalry will charge toward %s." % _cell_name(cell)
+			status_text = "Cavalry will charge toward %s." % BattleRules.cell_name(cell, BOARD_SIZE)
 			action_mode = ""
 	else:
 		status_text = "Select one of your units, then choose an order."
@@ -586,11 +586,11 @@ func _record_round_orders(round_start: Array[Dictionary], blue_orders: Dictionar
 		var order := BattleRules.order_for(unit, blue_orders, red_orders)
 		var description := _order_description(order, unit)
 		if _is_unit_hidden(unit):
-			battle_log.append("  %s: out of sight" % _unit_name(unit["id"], round_start))
+			battle_log.append("  %s: out of sight" % BattleRules.unit_name(unit["id"], round_start))
 			continue
 		battle_log.append("  %s at %s: %s" % [
-			_unit_name(unit["id"], round_start),
-			_cell_name(unit["pos"]),
+			BattleRules.unit_name(unit["id"], round_start),
+			BattleRules.cell_name(unit["pos"], BOARD_SIZE),
 			description,
 		])
 
@@ -607,10 +607,6 @@ func _order_path(unit: Dictionary, order: BattleOrder) -> Array[Vector2i]:
 	if order.kind == BattleOrder.Kind.MOVE:
 		return BattleRules.walk_path(unit["pos"], order.target, terrain, BOARD_SIZE)
 	return BattleRules.movement_path(unit["pos"], order.target)
-
-
-func _movement_path(origin: Vector2i, destination: Vector2i) -> Array[Vector2i]:
-	return BattleRules.movement_path(origin, destination)
 
 
 func _projected_hp(unit: Dictionary, damage_by_target: Dictionary) -> int:
@@ -642,20 +638,6 @@ func _unit_by_id(unit_id: String) -> Dictionary:
 	return {}
 
 
-func _snapshot_unit_by_id(unit_id: String, snapshot: Array[Dictionary]) -> Dictionary:
-	for unit in snapshot:
-		if unit["id"] == unit_id:
-			return unit
-	return {}
-
-
-func _unit_name(unit_id: String, snapshot: Array[Dictionary]) -> String:
-	var unit := _snapshot_unit_by_id(unit_id, snapshot)
-	if unit.is_empty():
-		return unit_id
-	return "%s %s" % ["Blue" if unit["team"] == "player" else "Red", unit["kind"]]
-
-
 func _end_game(victorious_team: String, reason: String) -> void:
 	game_over = true
 	winner = victorious_team
@@ -663,61 +645,12 @@ func _end_game(victorious_team: String, reason: String) -> void:
 	status_text = "%s wins - %s." % [winner, reason]
 
 
-# Adjust movement/charge/attack balance centrally by unit kind in the BattleRules helpers.
-func _movement_range(unit: Dictionary) -> int:
-	return BattleRules.movement_range(unit)
-
-
-func _charge_range(unit: Dictionary) -> int:
-	return BattleRules.charge_range(unit)
-
-
 func _can_unit_charge_to(unit: Dictionary, destination: Vector2i) -> bool:
 	return BattleRules.can_charge_to(unit, destination, terrain, BOARD_SIZE)
 
 
-func _attack_range(unit: Dictionary) -> int:
-	return BattleRules.attack_range(unit)
-
-
-func _unit_can_defend(unit: Dictionary) -> bool:
-	return BattleRules.can_defend(unit)
-
-
 func _can_attack_target(attacker: Dictionary, target: Dictionary) -> bool:
 	return BattleRules.can_attack_target(attacker, target, terrain)
-
-
-func _is_in_field_of_fire(origin: Vector2i, target: Vector2i, facing: Vector2i) -> bool:
-	return BattleRules.is_in_field_of_fire(origin, target, facing)
-
-
-func _facing_name(facing: Vector2i) -> String:
-	if facing == Vector2i(0, -1):
-		return "North"
-	if facing == Vector2i(0, 1):
-		return "South"
-	if facing == Vector2i(-1, 0):
-		return "West"
-	if facing == Vector2i(1, 0):
-		return "East"
-	return "North"
-
-
-func _rotate_facing_clockwise(facing: Vector2i) -> Vector2i:
-	return Vector2i(-facing.y, facing.x)
-
-
-func _rotate_facing_counterclockwise(facing: Vector2i) -> Vector2i:
-	return Vector2i(facing.y, -facing.x)
-
-
-func _manhattan(a: Vector2i, b: Vector2i) -> int:
-	return BattleRules.manhattan(a, b)
-
-
-func _is_inside_board(cell: Vector2i) -> bool:
-	return BattleRules.is_inside_board(cell, BOARD_SIZE)
 
 
 func _cell_is_empty(cell: Vector2i) -> bool:
@@ -739,10 +672,6 @@ func _cell_from_position(mouse_position: Vector2) -> Vector2i:
 
 func _board_rect() -> Rect2:
 	return Rect2(BOARD_ORIGIN, Vector2(BOARD_SIZE * CELL_SIZE, BOARD_SIZE * CELL_SIZE))
-
-
-func _cell_name(cell: Vector2i) -> String:
-	return "%s%d" % [BattleRules.column_name(cell.x), BOARD_SIZE - cell.y]
 
 
 func _button_rect(button_name: String) -> Rect2:
@@ -772,7 +701,7 @@ func _unit_action_preview(unit: Dictionary) -> PackedStringArray:
 	var charge_cells: Array[Vector2i] = actions["charge_cells"]
 	var attack_targets: Array[String] = []
 	for target in actions["attack_targets"]:
-		attack_targets.append("%s %s" % [target["kind"], _cell_name(target["pos"])])
+		attack_targets.append("%s %s" % [target["kind"], BattleRules.cell_name(target["pos"], BOARD_SIZE)])
 
 	lines.append("Move (%d): %s" % [move_cells.size(), _format_cell_examples(move_cells)])
 	lines.append("Attack: %s" % (
@@ -798,9 +727,9 @@ func _unit_action_preview(unit: Dictionary) -> PackedStringArray:
 		lines.append("Locked Red order: %s" % _order_description(planned_order, unit))
 	if planned_order.kind in [BattleOrder.Kind.MOVE, BattleOrder.Kind.CHARGE]:
 		var path_names := PackedStringArray()
-		path_names.append(_cell_name(unit["pos"]))
+		path_names.append(BattleRules.cell_name(unit["pos"], BOARD_SIZE))
 		for cell in _order_path(unit, planned_order):
-			path_names.append(_cell_name(cell))
+			path_names.append(BattleRules.cell_name(cell, BOARD_SIZE))
 		lines.append("Planned route: %s" % " -> ".join(path_names))
 	return lines
 
@@ -811,7 +740,7 @@ func _format_cell_examples(cells: Array[Vector2i]) -> String:
 	var examples := PackedStringArray()
 	var limit := mini(cells.size(), 4)
 	for index in range(limit):
-		examples.append(_cell_name(cells[index]))
+		examples.append(BattleRules.cell_name(cells[index], BOARD_SIZE))
 	if cells.size() > limit:
 		examples.append("+%d" % (cells.size() - limit))
 	return ", ".join(examples)
@@ -822,25 +751,25 @@ func _order_description(order: BattleOrder, unit: Dictionary) -> String:
 		return "Routing - flees"
 	match order.kind:
 		BattleOrder.Kind.MOVE:
-			return "%s to %s" % ["Flank march" if order.keep_facing else "Move", _cell_name(order.target)]
+			return "%s to %s" % ["Flank march" if order.keep_facing else "Move", BattleRules.cell_name(order.target, BOARD_SIZE)]
 		BattleOrder.Kind.ATTACK:
 			if order.is_ground_attack():
-				return "Fire at %s" % _cell_name(order.target)
+				return "Fire at %s" % BattleRules.cell_name(order.target, BOARD_SIZE)
 			var target := _unit_by_id(order.target_id)
 			return "Attack %s at %s" % [
 				target["kind"] if not target.is_empty() else "target",
-				_cell_name(target["pos"]) if not target.is_empty() else "unknown",
+				BattleRules.cell_name(target["pos"], BOARD_SIZE) if not target.is_empty() else "unknown",
 			]
 		BattleOrder.Kind.DEFEND:
 			return "Defend"
 		BattleOrder.Kind.OVERWATCH:
 			return "Overwatch"
 		BattleOrder.Kind.ROTATE_CW:
-			return "Rotate CW -> %s" % _facing_name(_rotate_facing_clockwise(unit["facing"]))
+			return "Rotate CW -> %s" % BattleRules.facing_name(BattleRules.rotate_facing_clockwise(unit["facing"]))
 		BattleOrder.Kind.ROTATE_CCW:
-			return "Rotate CCW -> %s" % _facing_name(_rotate_facing_counterclockwise(unit["facing"]))
+			return "Rotate CCW -> %s" % BattleRules.facing_name(BattleRules.rotate_facing_counterclockwise(unit["facing"]))
 		BattleOrder.Kind.ROTATE_180:
-			return "Rotate 180 -> %s" % _facing_name(-unit["facing"])
+			return "Rotate 180 -> %s" % BattleRules.facing_name(-unit["facing"])
 		BattleOrder.Kind.CHARGE:
-			return "Charge to %s" % _cell_name(order.target)
+			return "Charge to %s" % BattleRules.cell_name(order.target, BOARD_SIZE)
 	return "Hold (no order)"
