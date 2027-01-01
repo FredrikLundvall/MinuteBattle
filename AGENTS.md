@@ -19,13 +19,13 @@ Använd OpenRouter MCP-verktyget (`send-message`) för isolerade deluppgifter so
 
 - This is a standalone Godot 4.8 project. Its project root is the repository root; the main scene is `main.tscn` and the main script is `main.gd`.
 - Keep prototype work inside the repository root.
-- The prototype has no external assets, addons, dependencies, automated test runner, or CI test suite. Most rendering and interaction is implemented directly in `main.gd`.
+- The prototype has no external assets, addons, dependencies, automated test runner, or CI test suite. Input and round logic live in `main.gd`; drawing lives in `battle_renderer.gd`.
 - `README.md` is the player-facing rules reference. Update it when gameplay rules or controls change.
 
 ## Architecture
 
 - `main.tscn` instantiates one `Control` node using `main.gd`.
-- `main.gd` coordinates unit state, round lifecycle, enemy AI, drawing, panels, and input handling. `battle_resolution.gd` applies locked orders to a round-start snapshot and returns the resolved state and log.
+- `main.gd` (`BattleController`) owns unit state, round lifecycle, enemy AI calls, and input handling. `battle_renderer.gd` (`BattleRenderer`) draws the board, panels, menus and overlays from controller state and never mutates it. `battle_layout.gd` holds board/panel/menu/log geometry shared by input and drawing. `battle_round_log.gd` holds the pure fog-filtered round log and Blue-memory helpers. `battle_resolution.gd` applies locked orders to a round-start snapshot and returns the resolved state and log.
 - Unit state remains dictionaries. Unit `team` is `"player"` or `"enemy"`; unit `kind` is `"Pikemen"`, `"Musketeers"`, `"Cannon"`, `"LightGun"` or `"Cavalry"`; Musketeers carry a `reloading` flag set by `BattleResolution` (after firing or a defensive volley, cleared the next round). Spiked cannons carry a `spiked` flag set at the end of a round.
 - Orders are `BattleOrder` objects from `battle_order.gd`. Their `Kind` enum, typed target cell, and typed target ID are the canonical order data; use `from_dictionary()` only when crossing a legacy/UI boundary.
 - `battle_rules.gd` is a facade keeping the `BattleRules.*` API stable. The rules live in `battle_geometry.gd` (cells, facing, paths, sight), `battle_unit_stats.gd` (unit stats and abilities), `battle_unit_state.gd` (unit lookups and attack-line checks), `battle_order_rules.gd` (order priority and copies), `battle_visibility.gd` (fog) and `battle_actions.gd` (legal actions and movement checks). Add new rules to the matching module and expose them through the facade. AI choices and the unit inspector should both use `BattleActions.enumerate_unit_actions()` (via `BattleRules`) rather than duplicating candidate loops.
@@ -57,17 +57,17 @@ Använd OpenRouter MCP-verktyget (`send-message`) för isolerade deluppgifter so
 
 ## Where to make common changes
 
-- Board geometry, objective, UI dimensions, HP, and colors: constants at the top of `main.gd`.
+- Board/panel/menu/log geometry: constants in `battle_layout.gd`. Colors and drawing: `battle_renderer.gd`. Objective, HP and command constants: top of `main.gd`.
 - Starting force composition and spawn positions: `_start_battle()`.
 - Random wall count, length, orientation, and placement exclusions: `_generate_wall_segments()`.
 - Unit balance and order legality: the range helpers in `main.gd` and shared geometry/candidate logic in `battle_rules.gd`.
 - Order fields and constructors: `battle_order.gd`; update its enum and dictionary adapter together if a new order kind is added.
 - Red AI priorities and weights: `_generate_enemy_orders()`, `_enemy_charge_score()`, `_enemy_position_score()`, `_enemy_threat_level()`.
 - Movement, collision, combat, charge, and objective resolution: `battle_resolution.gd`.
-- Input and order assignment: `_gui_input()`, `_handle_board_click()`, `_set_player_order()`. Unit orders are chosen from a popup menu opened by clicking a Blue unit (`_build_unit_menu()`, `_draw_unit_menu()`, `_activate_menu_item()`); the panel only has Lock/Undo/Replan/Rules buttons.
-- Resolved/planned attack and charge highlights reuse the hover style via `_draw_attack_link()` and `_draw_action_cell_overlay()` (no arrows); `previous_enemy_charges` remembers last round's Red charges.
-- Drawing and previews: `_draw_board()`, `_draw_walls()`, `_draw_move_markers()`, `_draw_unit_inspector()`, `_draw_panel()`.
-- Player-facing rules and onboarding: `README.md` and `_draw_rules_overlay()`.
+- Input and order assignment: `_gui_input()`, `_handle_board_click()`, `_set_player_order()`. Unit orders are chosen from a popup menu opened by clicking a Blue unit (`_build_unit_menu()`, `BattleRenderer._draw_unit_menu()`, `_activate_menu_item()`); the panel only has Lock/Undo/Replan/Rules buttons.
+- Resolved/planned attack and charge highlights reuse the hover style via `BattleRenderer._draw_attack_link()` and `_draw_action_cell_overlay()` (no arrows); `previous_enemy_charges` remembers last round's Red charges.
+- Drawing and previews (all in `battle_renderer.gd`): `_draw_board()`, `_draw_move_markers()`, `_draw_unit_inspector()`, `_draw_panel()`.
+- Player-facing rules and onboarding: `README.md` and `BattleRenderer._draw_rules_overlay()`.
 
 ## Validation
 
@@ -82,15 +82,15 @@ Använd OpenRouter MCP-verktyget (`send-message`) för isolerade deluppgifter so
 - For rule changes, add focused assertions to the persistent `SceneTree` suite and run it with `--script res://tests/test_battle_rules.gd`.
 - Check the final diff for whitespace issues and ensure temporary test files are not left in the project.
 
-- Board scale: input/layout use CELL_SIZE (34px); board drawing code is written in 56px DRAW_CELL units and scaled by BOARD_SCALE between _begin_board_space()/_end_board_space(), with _text() re-placing text unscaled. Use DRAW_CELL inside board drawing and CELL_SIZE for hit-testing.
+- Board scale: input/layout use CELL_SIZE (34px) from `battle_layout.gd`; board drawing code is written in 56px DRAW_CELL units and scaled by BOARD_SCALE between `_begin_board_space()`/`_end_board_space()` in `battle_renderer.gd`, with `_text()` re-placing text unscaled. Use DRAW_CELL inside board drawing and CELL_SIZE for hit-testing.
 
-- Display: the viewport is 1920x1080 (project.godot, stretched to the window). The orders panel is drawn right of the board and the unit inspector sits under it (_unit_inspector_rect()); the panel is drawn and hit-tested with PANEL_OFFSET (panel code uses its original 564-based coordinates; click tests subtract the offset).
+- Display: the viewport is 1920x1080 (project.godot, stretched to the window). The orders panel is drawn right of the board and The unit inspector sits under it (`BattleRenderer._unit_inspector_rect()`); the panel is drawn and hit-tested with PANEL_OFFSET (panel code uses its original 564-based coordinates; click tests subtract the offset).
 
 ## Morale, fog and command
 
 - Units may carry morale (default 100) and 
 outing (rounds left, default 0); BattleResolution.resolve() takes an optional trailing army_morale dictionary (empty disables the pool) and returns the updated pool. Routing units' orders are replaced by flight orders inside the resolver.
-- Fog lives in BattleRules.visible_cells/visible_enemy_ids; main.gd caches Blue's view in _refresh_visibility() and hides unseen Red units in drawing, _unit_at, previews, memory and the log (_fogged_log_lines). The AI filters Blue units with the same helper.
+- Fog lives in BattleRules.visible_cells/visible_enemy_ids; main.gd caches Blue's view in _refresh_visibility() and hides unseen Red units in drawing, _unit_at, previews, memory and the log (`BattleRoundLog.fogged_log_lines()`). The AI filters Blue units with the same helper.
 - Command points (COMMAND_POINTS) replace 'every unit gets an order': _set_player_order() returns false when refused, and the AI trims via BattleRules.limit_orders().
 
 

@@ -87,7 +87,7 @@ Both kinds may rotate 90° clockwise or counterclockwise. Rotation uses the unit
 
 The main scene script coordinates the battle and presentation; `battle_rules.gd` owns reusable board legality and candidate enumeration, and `battle_order.gd` defines typed order values. Useful places to start:
 
-- **Board/UI sizing, objective, HP, and palette:** constants at the top of the file. `BOARD_ORIGIN` and `CELL_SIZE` determine where the grid is drawn.
+- **Board/UI sizing, objective, HP, and palette:** `battle_layout.gd` (`BOARD_ORIGIN`, `CELL_SIZE`, panel and log geometry) and the color constants at the top of `battle_renderer.gd`; objective and HP constants are at the top of `main.gd`.
 - **Starting units and random walls:** `_start_battle()` and `_generate_wall_segments()`. Wall count, length range, protected cells, and placement constraints are together in the wall generator.
 - **Unit balance and common legality rules:** range helpers in `main.gd` and movement, attack, charge, and candidate-generation helpers in `battle_rules.gd`. The AI and action inspector share `BattleRules.enumerate_unit_actions()`.
 - **Order data:** `battle_order.gd` defines the typed order kinds, targets, constructors, and legacy dictionary adapter.
