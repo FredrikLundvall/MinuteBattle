@@ -31,13 +31,16 @@ Each ordered unit (max 2 per side per round) performs one order. Blue and Red us
 |---|---:|---:|---:|---:|---|
 | Pikemen | 4 | 1 | 3 cells | 1 cell | Defend (pike hedge) |
 | Musketeers | 4 | 1 | 3 cells | 10 cells | Reload, defensive volley; cannot Defend |
-| Cannon | 4 | 3 | 1 cell | 3-20 cells (min 3) | Reload after firing, 3 damage; cannot Defend or charge |
+| Cannon (heavy) | 4 | 3 | cannot move | 3-20 cells (min 3) | Reload after firing, 3 damage, leaves smoke; cannot Defend or charge; spiked by cavalry |
+| Light Gun | 4 | 2 | 2 cells | 2-6 cells (min 2) | Reload after firing, 2 damage, leaves smoke; cannot Defend or charge |
 | Cavalry | 4 | 2 | 8 cells | 1 cell | Charge, 180° rotation |
 
-Each side starts with Pikemen (P), Musketeers (S), a Cannon (A) and Cavalry (C). They form a triangle: Pikemen with Defend (the pike hedge) reflect a front charge back at the cavalry; Musketeers outrange Pikemen and punish cavalry; cavalry flank and charge the Musketeers' sides and rear.
+Each side starts with Pikemen (P), a Light Gun (L), Musketeers (S), a heavy Cannon (A) and Cavalry (C). They form a triangle: Pikemen with Defend (the pike hedge) reflect a front charge back at the cavalry; Musketeers outrange Pikemen and punish cavalry; cavalry flank and charge the Musketeers' sides and rear and can spike the cannon.
 
 - **Reload:** a Musketeers unit that fires cannot fire again the next round (marked `R` under its HP; it may still move or turn). A reloading Attack order does nothing.
 - **Defensive volley:** a loaded Musketeers unit not ordered to attack automatically fires at a cavalry unit charging into its front, dealing 2 damage to the charger before charge damage applies, and must then reload. Side and rear charges get no volley.
+- **Smoke:** every shot and defensive volley leaves smoke on the shooter's square. Smoke blocks line of sight for two rounds (drawn `%`, then `·` as it thins) but does not block movement or charges.
+- **Spiking:** a cavalry attack that lands on an adjacent cannon spikes it at the end of the round (marked `N` under its HP). A spiked cannon cannot fire for the rest of the battle, but it can still turn.
 
 Both kinds may rotate 90° clockwise or counterclockwise. Rotation uses the unit's order for the round and does not move it. Cavalry may instead rotate 180°. A curved arrow previews a planned turn; the unit's facing arrow shows the resulting direction.
 

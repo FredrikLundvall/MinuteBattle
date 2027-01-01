@@ -510,6 +510,7 @@ func _resolve_locked_round() -> void:
 		player_objective_rounds, enemy_objective_rounds, random, army_morale
 	)
 	units = result["units"]
+	terrain = result["terrain"]
 	army_morale = result["army_morale"]
 	player_objective_rounds = result["player_objective_rounds"]
 	enemy_objective_rounds = result["enemy_objective_rounds"]
@@ -986,7 +987,7 @@ func _draw_board(font: Font) -> void:
 			draw_arc(center, 29.0, 0.0, TAU, 36, Color(1.0, 0.89, 0.38), 3.0)
 		var initial := _kind_initial(unit)
 		_text(font, center + Vector2(-6, 6), initial, 18, Color(0.08, 0.10, 0.12))
-		_text(font, center + Vector2(-17, 38), "%d/%d%s" % [unit["hp"], UnitTypes.stat(unit, "hp"), " R" if BattleRules.is_reloading(unit) else ""], 12, INK)
+		_text(font, center + Vector2(-17, 38), "%d/%d%s%s" % [unit["hp"], UnitTypes.stat(unit, "hp"), " R" if BattleRules.is_reloading(unit) else "", " N" if BattleRules.is_spiked(unit) else ""], 12, INK)
 		_draw_morale_bar(center + Vector2(-20, 42), unit)
 		if routing:
 			_text(font, center + Vector2(-20, -30), "ROUT %d" % int(unit["routing"]), 11, Color(1.0, 0.86, 0.4))
@@ -1210,7 +1211,7 @@ func _unit_action_preview(unit: Dictionary) -> PackedStringArray:
 	lines.append("Turn: 90 CW / CCW%s" % (" / 180" if UnitTypes.has_action(unit, "rotate_180") else ""))
 	lines.append("Defend: %s" % ("available" if actions["can_defend"] else "unavailable"))
 	if BattleRules.needs_reload(unit):
-		lines.append("Fire: %s" % ("RELOADING - cannot fire this round" if BattleRules.is_reloading(unit) else "loaded; range %d-%d, %d damage%s" % [
+		lines.append("Fire: %s" % ("SPIKED - cannot fire" if BattleRules.is_spiked(unit) else "RELOADING - cannot fire this round" if BattleRules.is_reloading(unit) else "loaded; range %d-%d, %d damage%s" % [
 			BattleRules.min_attack_range(unit), BattleRules.attack_range(unit), BattleRules.attack_damage(unit),
 			"; volleys at a front charge" if UnitTypes.stat(unit, "volley") else "",
 		]))
@@ -1481,10 +1482,11 @@ func _draw_rules_overlay(font: Font) -> void:
 	_text(font, Vector2(126, 393), "Charge range is 3/4 of Move (6 squares now) and must stay in the forward firing arc.", 15, INK)
 	_text(font, Vector2(126, 416), "A charge follows its marked path. Front hits deal normal damage; side hits x2; rear hits x3.", 15, INK)
 	_text(font, Vector2(126, 439), "Only flank/rear kills let cavalry pass. Pikemen's front Defend (hedge) reflects charge damage.", 15, INK)
-	_text(font, Vector2(126, 458), "MUSKETEERS (S) range 10, volley a front charge for 2. CANNON (A) range 3-20, 3 damage. Both reload a round after firing, no Defend.", 15, INK)
+	_text(font, Vector2(126, 458), "MUSKETEERS (S) range 10, volley a front charge for 2. HEAVY CANNON (A) range 3-20, 3 damage, cannot move. LIGHT GUN (L) moves 2, range 2-6.", 15, INK)
 	_text(font, Vector2(126, 476), "DAMAGE AND PLANNING", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 502), "Attacks deal 2; Pikemen Defend (hedge) reduces it by 1. Damage sources are grouped by unit in the log.", 15, INK)
 	_text(font, Vector2(126, 525), "Undo restores the previous planning state; Replan clears all blue orders. Neither rewinds a resolved round.", 15, INK)
+	_text(font, Vector2(126, 548), "Artillery reloads a round after firing and leaves smoke (blocks sight 2 rounds). Cavalry hitting an adjacent cannon spikes it (N).", 15, INK)
 	_text(font, Vector2(126, 562), "MORALE, FOG AND COMMAND", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 588), "Units lose 10 morale per HP lost (20 side / 40 rear charge hit), recover 10 when unhurt. At 0 they rout.", 15, INK)
 	_text(font, Vector2(126, 611), "Routed units flee home for 2 rounds, ignore orders, die if hit, rally at 30; nearby friends lose 15 morale.", 15, INK)

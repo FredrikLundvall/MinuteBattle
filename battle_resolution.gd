@@ -31,6 +31,9 @@ var _rng: RandomNumberGenerator
 var _volley_shooters: Dictionary = {}
 # Extra morale lost by units hit on the flank or rear by a charge this round.
 var _charge_morale_hits: Dictionary = {}
+# Cells where a shot or volley left smoke this round, and units that a landed spike-attack hit.
+var _smoke_cells: Array[Vector2i] = []
+var _spike_targets: Dictionary = {}
 
 
 
@@ -48,7 +51,7 @@ func _resolve(
 	army_morale: Dictionary
 ) -> Dictionary:
 	_units = BattleRules.copy_units(round_start)
-	_terrain = terrain
+	_terrain = terrain.duplicate()
 	_board_size = board_size
 	_objective = objective
 	_rng = rng
@@ -203,6 +206,9 @@ func _resolve(
 		if BattleRules.is_reloading(attacker):
 			log_lines.append("%s is reloading and cannot fire." % BattleRules.unit_name(attacker["id"], round_start))
 			continue
+		if BattleRules.is_spiked(attacker):
+			log_lines.append("%s is spiked and cannot fire." % BattleRules.unit_name(attacker["id"], round_start))
+			continue
 		var target_id := order.target_id
 		var target := BattleRules.unit_by_id(round_start, target_id)
 		if target.is_empty() or target["team"] == attacker["team"]:
@@ -243,6 +249,7 @@ func _resolve(
 			continue
 		if BattleRules.needs_reload(attacker):
 			BattleRules.unit_by_id(_units, attacker["id"])["reloading"] = true
+			_smoke_cells.append(current_attacker["pos"])
 		var hit_target := resolved_target
 		var intercepting_unit := BattleRules.first_unit_on_attack_line(
 			_units, attacker_position, target_position, attacker["id"], target_id, overrun_damage_by_target
@@ -291,6 +298,8 @@ func _resolve(
 			attack_result += " Defend: %d -> %d." % [base_damage, base_damage - GameConfig.DEFEND_REDUCTION]
 		log_lines.append(attack_result)
 		damage_by_target[hit_target_id] = int(damage_by_target.get(hit_target_id, 0)) + damage
+		if not intercepted and UnitTypes.stat(attacker, "spikes") and UnitTypes.stat(hit_target, "spikeable"):
+			_spike_targets[hit_target_id] = true
 		_add_damage_source(
 			damage_sources_by_target, hit_target_id,
 			"Attack from %s" % BattleRules.unit_name(attacker["id"], round_start), damage
@@ -331,6 +340,13 @@ func _resolve(
 			BattleRules.unit_name(unit_id, round_start),
 			_cell_name(BattleRules.unit_by_id(round_start, unit_id)["pos"]),
 		])
+	# A spike lands at the end of the round, so the cannon still gets its shot in this resolution.
+	for unit_id in _spike_targets:
+		var spiked_unit := BattleRules.unit_by_id(_units, unit_id)
+		if spiked_unit.is_empty():
+			continue
+		spiked_unit["spiked"] = true
+		log_lines.append("%s is spiked by cavalry and can no longer fire." % BattleRules.unit_name(unit_id, round_start))
 
 	_resolve_morale(round_start, morale_loss, pool_loss, log_lines)
 
@@ -405,8 +421,11 @@ func _resolve(
 	if game_over:
 		log_lines.append("%s wins - %s." % [winner, result_reason])
 
+	_update_smoke()
+
 	return {
 		"units": _units,
+		"terrain": _terrain,
 		"log": "\n".join(log_lines),
 		"player_objective_rounds": next_player_rounds,
 		"enemy_objective_rounds": next_enemy_rounds,
@@ -569,6 +588,7 @@ func _resolve_cavalry_charges(
 					and not _volley_shooters.has(blocker["id"])
 				):
 					_volley_shooters[blocker["id"]] = true
+					_smoke_cells.append(blocker["pos"])
 					overrun_damage_by_target[unit_id] = int(overrun_damage_by_target.get(unit_id, 0)) + int(UnitTypes.stat(blocker, "volley_damage"))
 					_add_damage_source(damage_sources_by_target, unit_id, "Musket volley", int(UnitTypes.stat(blocker, "volley_damage")))
 					log_lines.append("%s fires a defensive volley at the charging %s: %d damage; it must reload." % [
@@ -686,6 +706,18 @@ func _resolve_cavalry_charges(
 			actual_moves[attempt["unit_id"]] = attempt["cell"]
 
 	return actual_moves
+
+
+func _update_smoke() -> void:
+	# Existing smoke ages first, so smoke created this round lasts through the next two resolutions.
+	for cell in _terrain.keys():
+		if _terrain[cell] == "smoke":
+			_terrain[cell] = "smoke_fading"
+		elif _terrain[cell] == "smoke_fading":
+			_terrain.erase(cell)
+	for cell in _smoke_cells:
+		if not _terrain.has(cell) or _terrain[cell] in ["smoke", "smoke_fading"]:
+			_terrain[cell] = "smoke"
 
 
 func _add_damage_source(sources_by_target: Dictionary, target_id: String, source: String, damage: int) -> void:

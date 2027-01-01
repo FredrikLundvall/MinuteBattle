@@ -84,6 +84,8 @@ static func unavailable_reason(
 						return ""
 			return "No charge destination in the firing arc." if action_id == "charge" else "No legal destination."
 		"attack":
+			if BattleRules.is_spiked(unit):
+				return "Spiked."
 			if BattleRules.is_reloading(unit):
 				return "Reloading."
 			for target in units:

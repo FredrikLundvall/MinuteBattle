@@ -16,7 +16,8 @@ const VISION_RANGE := 20
 # Starting armies: one unit of each entry per side, placed on its home edge at column x.
 # Blue starts on the bottom edge facing north, Red on the top edge facing south.
 const LINEUP := [
-	{"kind": "Pikemen", "x": 7},
+		{"kind": "Pikemen", "x": 7},
+	{"kind": "LightGun", "x": 10},
 	{"kind": "Musketeers", "x": 14},
 	{"kind": "Cannon", "x": 18},
 	{"kind": "Cavalry", "x": 22},

@@ -112,6 +112,10 @@ static func is_reloading(unit: Dictionary) -> bool:
 	return bool(unit.get("reloading", false))
 
 
+static func is_spiked(unit: Dictionary) -> bool:
+	return bool(unit.get("spiked", false))
+
+
 static func attack_range(unit: Dictionary) -> int:
 	return int(UnitTypes.stat(unit, "attack_range"))
 
@@ -362,6 +366,7 @@ static func can_attack_target(
 ) -> bool:
 	return (
 		not is_reloading(attacker)
+		and not is_spiked(attacker)
 		and in_attack_range(attacker, attacker["pos"], target["pos"])
 		and is_in_field_of_fire(attacker["pos"], target["pos"], attacker["facing"])
 		and has_line_of_sight(attacker["pos"], target["pos"], terrain)

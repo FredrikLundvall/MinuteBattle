@@ -11,7 +11,9 @@ extends RefCounted
 #   move                   - squares per round (a March order covers half, keeping the facing)
 #   attack_range           - Manhattan squares; min_attack_range is the closest legal target
 #   damage                 - damage of a normal Attack
-#   reloads                - must spend a round reloading after it fires
+#   reloads                - must spend a round reloading after it fires (and leaves smoke behind)
+#   spikes                 - an attack that lands on an adjacent "spikeable" unit spikes it
+#   spikeable              - can be spiked; a spiked unit can no longer attack
 #   volley                 - fires a defensive volley at a charge hitting its front (needs reloads)
 #   volley_damage          - damage of that volley
 #   charge_factor          - charge range as a fraction of move; 0 means the unit cannot charge
@@ -34,6 +36,8 @@ const DEFAULTS := {
 	"min_attack_range": 0,
 	"damage": 2,
 	"reloads": false,
+	"spikes": false,
+	"spikeable": false,
 	"volley": false,
 	"volley_damage": 2,
 	"charge_factor": 0.0,
@@ -70,11 +74,26 @@ const TYPES := {
 		"short": "Cannon",
 		"glyph": "A",
 		"weight": 3,
-		"move": 1,
+		"move": 0,
 		"attack_range": 20,
 		"min_attack_range": 3,
 		"damage": 3,
 		"reloads": true,
+		"spikeable": true,
+		"actions": ["attack", "rotate_cw", "rotate_ccw"],
+	},
+	"LightGun": {
+		"label": "Light Gun",
+		"short": "Light gun",
+		"glyph": "L",
+		"weight": 2,
+		"move": 2,
+		"attack_range": 6,
+		"min_attack_range": 2,
+		"damage": 2,
+		"reloads": true,
+		"spikeable": true,
+		"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw", "rotate_180"],
 	},
 	"Cavalry": {
 		"label": "Cavalry",
@@ -85,6 +104,7 @@ const TYPES := {
 		"charge_factor": 0.75,
 		"can_overrun": true,
 		"counter_charge": true,
+		"spikes": true,
 		"actions": ["move", "half_move", "attack", "charge", "rotate_cw", "rotate_ccw", "rotate_180"],
 		"ai_charge_penalty": {"front": 2.5, "flank": 0.0, "loaded_only": false},
 	},

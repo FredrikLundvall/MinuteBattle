@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_test_morale_rout_fog_and_command()
 	_test_cannon()
 	_test_terrain_types_and_unit_data()
+	_test_artillery_spiking_smoke_and_mobility()
 	if failures == 0:
 		print("All prototype rule tests passed.")
 	quit(1 if failures > 0 else 0)
@@ -331,6 +332,47 @@ func _test_terrain_types_and_unit_data() -> void:
 	_assert_equal(Rules.movement_range(cavalry), UnitTypes.kind_stat("Cavalry", "move"), "ranges come from unit_types.gd")
 	_assert_true(Rules.allows_order(cavalry, Order.Kind.ROTATE_180), "cavalry may rotate 180")
 	_assert_false(Rules.allows_order(watcher, Order.Kind.CHARGE), "pikemen may not charge")
+
+func _test_artillery_spiking_smoke_and_mobility() -> void:
+	var no_walls: Dictionary = {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var pool := {"player": 30, "enemy": 30}
+
+	# Heavy cannons cannot move; light guns can.
+	var heavy := _unit("red_can", "enemy", "Cannon", Vector2i(4, 4), Vector2i(0, 1))
+	var light := _unit("blue_gun", "player", "LightGun", Vector2i(4, 6), Vector2i(0, -1))
+	var nobody: Array[Dictionary] = []
+	_assert_false(Rules.can_move_to(heavy, Vector2i(4, 5), nobody, no_walls, 9), "heavy cannon cannot move")
+	_assert_true(Rules.can_move_to(light, Vector2i(4, 4), nobody, no_walls, 9), "light gun moves two squares")
+
+	# A cavalry attack that lands on an adjacent cannon spikes it for the rest of the battle.
+	var cavalry := _unit("blue_cav", "player", "Cavalry", Vector2i(4, 5), Vector2i(0, -1))
+	var cannon := _unit("red_can", "enemy", "Cannon", Vector2i(4, 4), Vector2i(0, 1))
+	var spike_round: Dictionary = Resolution.resolve([cavalry, cannon], {"blue_cav": Order.attack("red_can")}, {}, no_walls, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_true(Rules.is_spiked(Rules.unit_by_id(spike_round["units"], "red_can")), "cavalry attack spikes an adjacent cannon")
+
+	# A spiked cannon cannot fire in later rounds.
+	var victim := _unit("blue_pike", "player", "Pikemen", Vector2i(4, 9), Vector2i(0, -1))
+	var next_round: Array[Dictionary] = spike_round["units"]
+	next_round.append(victim)
+	var shot: Dictionary = Resolution.resolve(next_round, {}, {"red_can": Order.attack("blue_pike")}, no_walls, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_equal(Rules.unit_by_id(shot["units"], "blue_pike")["hp"], 4, "spiked cannon cannot fire")
+
+	# Firing leaves smoke on the shooter's square; it blocks sight for two rounds, then clears.
+	var musket := _unit("blue_musk", "player", "Musketeers", Vector2i(1, 4), Vector2i(1, 0))
+	var target := _unit("red_pike", "enemy", "Pikemen", Vector2i(6, 4), Vector2i(-1, 0))
+	var fired: Dictionary = Resolution.resolve([musket, target], {"blue_musk": Order.attack("red_pike")}, {}, no_walls, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	var smoke_terrain: Dictionary = fired["terrain"]
+	_assert_equal(smoke_terrain.get(Vector2i(1, 4)), "smoke", "firing leaves smoke on the shooter's square")
+	_assert_false(Rules.has_line_of_sight(Vector2i(0, 4), Vector2i(5, 4), smoke_terrain), "smoke blocks line of sight")
+	var quiet_units: Array[Dictionary] = fired["units"]
+	var aged: Dictionary = Resolution.resolve(quiet_units, {}, {}, smoke_terrain, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_equal(aged["terrain"].get(Vector2i(1, 4)), "smoke_fading", "smoke thins after one round")
+	var thinned_units: Array[Dictionary] = aged["units"]
+	var cleared: Dictionary = Resolution.resolve(thinned_units, {}, {}, aged["terrain"], 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_false(cleared["terrain"].has(Vector2i(1, 4)), "smoke clears after two rounds")
+
 
 func _order_signatures(orders: Dictionary) -> Dictionary:
 	var signatures := {}

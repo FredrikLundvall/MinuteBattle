@@ -36,6 +36,23 @@ const TYPES := {
 		"edge": Color(0.30, 0.50, 0.75),
 		"glyph": "~",
 	},
+	# Smoke from firing lasts two rounds: "smoke" turns into "smoke_fading" after one, then clears.
+	"smoke": {
+		"label": "Smoke",
+		"blocks_move": false,
+		"blocks_sight": true,
+		"color": Color(0.58, 0.60, 0.58),
+		"edge": Color(0.78, 0.80, 0.78),
+		"glyph": "%",
+	},
+	"smoke_fading": {
+		"label": "Thin smoke",
+		"blocks_move": false,
+		"blocks_sight": true,
+		"color": Color(0.46, 0.48, 0.47),
+		"edge": Color(0.66, 0.68, 0.66),
+		"glyph": "·",
+	},
 }
 
 
