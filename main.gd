@@ -1384,9 +1384,9 @@ func _draw_charge_preview(font: Font) -> void:
 			charge_unit = _unit_by_id(unit_id)
 			charge_order = order
 			break
-	_text(font, Vector2(588, 432), "CHARGE PREVIEW  |  approximate; simultaneous movement may change it", 13, MUTED)
+	_text(font, Vector2(588, 450), "CHARGE PREVIEW  |  approximate; simultaneous movement may change it", 13, MUTED)
 	if charge_unit.is_empty():
-		_text(font, Vector2(588, 454), "Assign a Charge order to preview its path, targets and stop point.", 12, INK)
+		_text(font, Vector2(588, 466), "Assign a Charge order to preview its path, targets and stop point.", 12, INK)
 		return
 	var preview := _charge_preview(charge_unit, charge_order.target)
 	var path: Array[Vector2i] = preview["path"]
@@ -1394,7 +1394,7 @@ func _draw_charge_preview(font: Font) -> void:
 	path_names.append(_cell_name(charge_unit["pos"]))
 	for cell in path:
 		path_names.append(_cell_name(cell))
-	_text(font, Vector2(588, 454), "Path: %s" % " -> ".join(path_names), 12, INK)
+	_text(font, Vector2(588, 466), "Path: %s" % " -> ".join(path_names), 12, INK)
 	var encounters: Array[Dictionary] = preview["encounters"]
 	var hit_summary := "No blocker; reaches destination."
 	if not encounters.is_empty():
@@ -1406,7 +1406,7 @@ func _draw_charge_preview(font: Font) -> void:
 		if encounters.size() > 1:
 			hit_summary += " Then %d more target(s)." % (encounters.size() - 1)
 	var stop_cell: Vector2i = preview["stopping_cell"]
-	_text(font, Vector2(588, 476), "Expected: %s Stop at %s." % [hit_summary, _cell_name(stop_cell)], 12, INK)
+	_text(font, Vector2(588, 482), "Expected: %s Stop at %s." % [hit_summary, _cell_name(stop_cell)], 12, INK)
 	var uncertainty := "Survivors stop; defeated flank/rear blockers are passed."
 	if preview["defend_unknown"]:
 		uncertainty = "Enemy Defend unknown; assumes none. " + uncertainty
