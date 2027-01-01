@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_overwatch_fires_during_movement()
 	_test_forest_blocks_sight_from_depth()
 	_test_smoke_ages_and_clears()
+	_test_overlapping_wall_damage_opens_hole()
 	_test_red_plan_depends_only_on_snapshot()
 	print("Battle rule tests finished with %d failure(s)." % failures)
 	quit(1 if failures > 0 else 0)
@@ -185,6 +186,38 @@ func _test_smoke_ages_and_clears() -> void:
 	_check(not smoke.is_empty() and smoke[0]["rounds_left"] == 1, "smoke thins after one round")
 	var third := _resolve(second["units"], {}, {}, second["terrain"])
 	_check(_smoke_features(third["terrain"]).is_empty(), "smoke clears after two rounds")
+
+
+func _test_overlapping_wall_damage_opens_hole() -> void:
+	var wall := Terrain.make_wall(Vector2(100, 100), Vector2(200, 100))
+	var units: Array[Dictionary] = [
+		_unit("b_can1", "player", "Cannon", Vector2(140, 40), PI / 2.0),
+		_unit("b_can2", "player", "Cannon", Vector2(150, 40), PI / 2.0),
+		_unit("b_can3", "player", "Cannon", Vector2(160, 40), PI / 2.0),
+	]
+	var aim := Vector2(150, 100)
+	var single := _resolve(units, {"b_can1": BattleOrder.attack_point(aim)}, {}, [wall])
+	var single_walls := _wall_features(single["terrain"])
+	_check(single_walls.size() == 1, "one cannon shot leaves the wall whole")
+	_check(not single_walls.is_empty() and Terrain.wall_remaining_hp(single_walls[0]) == 10, "one cannon shot leaves the wall at 10 HP")
+	var volley := _resolve(units, {
+		"b_can1": BattleOrder.attack_point(aim),
+		"b_can2": BattleOrder.attack_point(aim),
+		"b_can3": BattleOrder.attack_point(aim),
+	}, {}, [wall])
+	var pieces := _wall_features(volley["terrain"])
+	_check(pieces.size() == 2, "three overlapping weakened circles (15 damage) open a hole in the wall")
+	if pieces.size() == 2:
+		_check(pieces[0]["b"].x < 150.0 - GameConfig.WALL_HOLE_RADIUS + 0.5 or pieces[1]["b"].x < 150.0 - GameConfig.WALL_HOLE_RADIUS + 0.5, "a piece stops at the hole's left edge")
+		_check(pieces[0]["a"].x > 150.0 + GameConfig.WALL_HOLE_RADIUS - 0.5 or pieces[1]["a"].x > 150.0 + GameConfig.WALL_HOLE_RADIUS - 0.5, "a piece starts at the hole's right edge")
+
+
+func _wall_features(terrain: Array) -> Array:
+	var walls: Array = []
+	for feature in terrain:
+		if feature["type"] == "wall":
+			walls.append(feature)
+	return walls
 
 
 func _smoke_features(terrain: Array) -> Array:

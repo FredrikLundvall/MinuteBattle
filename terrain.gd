@@ -3,7 +3,8 @@ extends RefCounted
 
 # Terrain is an Array of feature Dictionaries in metres. Every feature has a "type" (a key of TYPES)
 # plus its shape:
-#   wall   - "a", "b": segment ends, "hp": HP left (cannon and light gun fire can breach it)
+#   wall   - "a", "b": segment ends; "damage_spots": [{"center", "damage"}] weakening circles from breaching fire
+#            (overlapping circles add up; enough damage opens a hole, see BattleResolution)
 #   forest - "rect": Rect2; blocks sight only for viewers and targets deeper than 10 m inside it
 #   water  - "rect": Rect2; blocks movement and charges, not sight or shots
 #   smoke  - "center": circle of GameConfig.SMOKE_RADIUS; "rounds_left": rounds until it clears
@@ -43,7 +44,24 @@ const TYPES := {
 
 
 static func make_wall(a: Vector2, b: Vector2) -> Dictionary:
-	return {"type": "wall", "a": a, "b": b, "hp": int(TYPES["wall"]["hp"])}
+	return {"type": "wall", "a": a, "b": b, "damage_spots": []}
+
+
+# Total damage of the weakening circles covering a point on a wall.
+static func wall_damage_at(wall: Dictionary, point: Vector2) -> int:
+	var total := 0
+	for spot in wall["damage_spots"]:
+		if spot["center"].distance_to(point) <= GameConfig.WALL_DAMAGE_RADIUS:
+			total += int(spot["damage"])
+	return total
+
+
+# HP left at the weakest point of a wall.
+static func wall_remaining_hp(wall: Dictionary) -> int:
+	var worst := 0
+	for spot in wall["damage_spots"]:
+		worst = maxi(worst, wall_damage_at(wall, spot["center"]))
+	return int(TYPES["wall"]["hp"]) - worst
 
 
 static func make_area(type: String, rect: Rect2) -> Dictionary:

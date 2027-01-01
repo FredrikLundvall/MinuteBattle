@@ -44,7 +44,9 @@ var _walkers: Dictionary = {}
 # Each unit's position at the round start and after every sub-step.
 var _history: Dictionary = {}
 var _new_smoke: Array[Vector2] = []
-var _wall_damage: Dictionary = {}
+var _wall_hits: Array[Dictionary] = []
+# Wall pieces shorter than this are dropped when a hole splits a wall.
+const MIN_WALL_PIECE := 2.0
 
 
 func _resolve(
@@ -583,7 +585,7 @@ func _resolve_ground_shot(shooter: Dictionary, aim: Vector2, round_start: Array[
 		return
 	_fire_weapon(shooter, aim)
 	if on_wall and UnitTypes.stat(shooter, "breaches_walls"):
-		_wall_damage[feature] = int(_wall_damage.get(feature, 0)) + BattleRules.attack_damage(shooter)
+		_wall_hits.append({"feature": feature, "point": aim, "damage": BattleRules.attack_damage(shooter)})
 		_log.append("%s: %d dmg to the wall." % [header, BattleRules.attack_damage(shooter)])
 	else:
 		_log.append("%s: open ground, smoke only." % header)
@@ -703,23 +705,71 @@ func _apply_damage(round_start: Array[Dictionary]) -> void:
 		_log.append("%s is spiked by cavalry and can no longer fire." % BattleRules.unit_name(unit_id, round_start))
 
 
+# Each breaching hit weakens a circle of the wall around its impact point. Where overlapping circles reach
+# the wall's HP, the wall is split at that point and a hole opens.
 func _apply_wall_damage() -> void:
-	var indices: Array = _wall_damage.keys()
-	indices.sort()
-	var destroyed: Array[int] = []
-	for index in indices:
-		var wall: Dictionary = _terrain[index]
-		var remaining := int(wall["hp"]) - int(_wall_damage[index])
-		var midpoint: Vector2 = (wall["a"] + wall["b"]) * 0.5
-		var max_hp := int(Terrain.TYPES["wall"]["hp"])
-		if remaining <= 0:
-			destroyed.append(index)
-			_log.append("Wall at %s is destroyed." % BattleGeometry.point_name(midpoint))
+	for hit in _wall_hits:
+		var wall: Dictionary = _terrain[hit["feature"]]
+		var center := _closest_point_on_wall(wall, hit["point"])
+		wall["damage_spots"].append({"center": center, "damage": hit["damage"]})
+		_log.append("Wall at %s weakened by %d; %d HP left." % [
+			BattleGeometry.point_name(center), hit["damage"], Terrain.wall_remaining_hp(wall),
+		])
+	var rebuilt: Array = []
+	for feature in _terrain:
+		if feature["type"] == "wall":
+			rebuilt.append_array(_split_at_holes(feature))
 		else:
-			wall["hp"] = remaining
-			_log.append("Wall at %s has %d of %d HP left." % [BattleGeometry.point_name(midpoint), remaining, max_hp])
-	for position in range(destroyed.size() - 1, -1, -1):
-		_terrain.remove_at(destroyed[position])
+			rebuilt.append(feature)
+	_terrain = rebuilt
+
+
+func _split_at_holes(wall: Dictionary) -> Array:
+	var hole := _hole_center(wall)
+	if hole == Vector2.INF:
+		return [wall]
+	var a: Vector2 = wall["a"]
+	var b: Vector2 = wall["b"]
+	var direction := (b - a).normalized()
+	var length := a.distance_to(b)
+	var along := (hole - a).dot(direction)
+	var start := along - GameConfig.WALL_HOLE_RADIUS
+	var end := along + GameConfig.WALL_HOLE_RADIUS
+	_log.append("Wall at %s is breached: a hole opens." % BattleGeometry.point_name(hole))
+	var pieces: Array = []
+	if start >= MIN_WALL_PIECE:
+		pieces.append(_wall_piece(a, a + direction * start, wall))
+	if length - end >= MIN_WALL_PIECE:
+		pieces.append(_wall_piece(a + direction * end, b, wall))
+	var result: Array = []
+	for piece in pieces:
+		result.append_array(_split_at_holes(piece))
+	return result
+
+
+# The centre of a weakening circle whose overlaps reach the wall's HP, or Vector2.INF.
+func _hole_center(wall: Dictionary) -> Vector2:
+	for spot in wall["damage_spots"]:
+		if Terrain.wall_damage_at(wall, spot["center"]) >= int(Terrain.TYPES["wall"]["hp"]):
+			return spot["center"]
+	return Vector2.INF
+
+
+# A wall piece from one point to another, keeping the weakening circles that touch it.
+func _wall_piece(from: Vector2, to: Vector2, wall: Dictionary) -> Dictionary:
+	var spots: Array = []
+	for spot in wall["damage_spots"]:
+		if BattleGeometry.segment_point_distance(from, to, spot["center"]) < 0.01:
+			spots.append(spot)
+	return {"type": "wall", "a": from, "b": to, "damage_spots": spots}
+
+
+func _closest_point_on_wall(wall: Dictionary, point: Vector2) -> Vector2:
+	var a: Vector2 = wall["a"]
+	var b: Vector2 = wall["b"]
+	var length_squared := (b - a).length_squared()
+	var t := 0.0 if length_squared == 0.0 else clampf((point - a).dot(b - a) / length_squared, 0.0, 1.0)
+	return a.lerp(b, t)
 
 
 # Applies this round's morale changes: damage/charge hits, quiet-round recovery, routs, rallies.
