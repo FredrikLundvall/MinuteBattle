@@ -2,8 +2,8 @@
 
 ## Scope and project setup
 
-- This is a standalone Godot 4.5.1 project. Its project root is this directory (`prototype/`); the main scene is `main.tscn` and the main script is `main.gd`.
-- Keep prototype work inside this directory. Do not modify the existing game under `GameSource/Content`.
+- This is a standalone Godot 4.8 project. Its project root is the repository root; the main scene is `main.tscn` and the main script is `main.gd`.
+- Keep prototype work inside the repository root.
 - The prototype has no external assets, addons, dependencies, automated test runner, or CI test suite. Most rendering and interaction is implemented directly in `main.gd`.
 - `README.md` is the player-facing rules reference. Update it when gameplay rules or controls change.
 
@@ -56,12 +56,12 @@
 
 ## Validation
 
-- Use the Godot 4.5.1 editor/headless parser, persistent rule suite, and a headless project start for GDScript or scene changes. From PowerShell, for example:
+- Use the Godot 4.8 editor/headless parser, persistent rule suite, and a headless project start for GDScript or scene changes. From PowerShell, for example:
 
   ```powershell
-  & "C:\path\to\Godot_v4.5.1-stable_win64.exe" --headless --path "D:\path\to\repo\prototype" --editor --quit
-  & "C:\path\to\Godot_v4.5.1-stable_win64.exe" --headless --path "D:\path\to\repo\prototype" --script res://tests/test_battle_rules.gd
-  & "C:\path\to\Godot_v4.5.1-stable_win64.exe" --headless --path "D:\path\to\repo\prototype" --quit-after 3
+  & "C:\path\to\Godot_v4.8-stable_win64.exe" --headless --path "D:\path\to\repo" --editor --quit
+  & "C:\path\to\Godot_v4.8-stable_win64.exe" --headless --path "D:\path\to\repo" --script res://tests/test_battle_rules.gd
+  & "C:\path\to\Godot_v4.8-stable_win64.exe" --headless --path "D:\path\to\repo" --quit-after 3
   ```
 
 - For rule changes, add focused assertions to the persistent `SceneTree` suite and run it with `--script res://tests/test_battle_rules.gd`.
