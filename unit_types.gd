@@ -53,7 +53,7 @@ const DEFAULTS := {
 	"can_overrun": false,
 	"counter_charge": false,
 	"hedge": false,
-	"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw"],
+	"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw", "hold"],
 	"ai_charge_penalty": {"front": 0.0, "flank": 0.0, "loaded_only": false},
 	"ai_idle": "face_enemy",
 }
@@ -64,7 +64,7 @@ const TYPES := {
 		"short": "Pike",
 		"glyph": "P",
 		"hedge": true,
-		"actions": ["move", "half_move", "attack", "defend", "rotate_cw", "rotate_ccw"],
+		"actions": ["move", "half_move", "attack", "defend", "rotate_cw", "rotate_ccw", "hold"],
 		"ai_charge_penalty": {"front": 3.5, "flank": 1.2, "loaded_only": false},
 		"ai_idle": "defend",
 	},
@@ -92,7 +92,7 @@ const TYPES := {
 		"penetration_falloff": 1,
 		"breaches_walls": true,
 		"spikeable": true,
-		"actions": ["attack", "rotate_cw", "rotate_ccw"],
+		"actions": ["attack", "rotate_cw", "rotate_ccw", "hold"],
 	},
 	"LightGun": {
 		"label": "Light Gun",
@@ -106,7 +106,7 @@ const TYPES := {
 		"reloads": true,
 		"breaches_walls": true,
 		"spikeable": true,
-		"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw", "rotate_180"],
+		"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw", "rotate_180", "hold"],
 	},
 	"Cavalry": {
 		"label": "Cavalry",
@@ -118,7 +118,7 @@ const TYPES := {
 		"can_overrun": true,
 		"counter_charge": true,
 		"spikes": true,
-		"actions": ["move", "half_move", "attack", "charge", "rotate_cw", "rotate_ccw", "rotate_180"],
+		"actions": ["move", "half_move", "attack", "charge", "rotate_cw", "rotate_ccw", "rotate_180", "hold"],
 		"ai_charge_penalty": {"front": 2.5, "flank": 0.0, "loaded_only": false},
 	},
 }

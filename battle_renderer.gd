@@ -590,7 +590,7 @@ func _draw_rules_overlay(font: Font) -> void:
 	_text(font, Vector2(126, 458), "MUSKETEERS (S) range 10, volley a front charge for 2. HEAVY CANNON (A) range 3-20, 3 damage, cannot move. LIGHT GUN (L) moves 2, range 2-6.", 15, INK)
 	_text(font, Vector2(126, 476), "DAMAGE AND PLANNING", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 502), "Attacks deal 2; Pikemen Defend (hedge) reduces it by 1. Damage sources are grouped by unit in the log.", 15, INK)
-	_text(font, Vector2(126, 525), "Undo restores the previous planning state; Replan clears all blue orders. Neither rewinds a resolved round.", 15, INK)
+	_text(font, Vector2(126, 525), "Replan clears all blue orders. It does not rewind a resolved round.", 15, INK)
 	_text(font, Vector2(126, 548), "Cannon reloads 3 rounds after firing, and its shots penetrate up to 3 units. Artillery leaves smoke (blocks sight 2 rounds). Cavalry hitting an adjacent cannon spikes it (N).", 15, INK)
 	_text(font, Vector2(126, 562), "MORALE, FOG AND COMMAND", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 588), "Units lose 10 morale per HP lost (20 side / 40 rear charge hit), recover 10 when unhurt. At 0 they rout.", 15, INK)
@@ -610,7 +610,6 @@ func _draw_panel(font: Font) -> void:
 	_text(font, Vector2(588, 146), _game.status_text, 15, Color(0.91, 0.84, 0.62))
 
 	_draw_button(font, "lock", "START BATTLE" if _game.deploying else ("RESOLVE ROUND" if _game.orders_locked else "LOCK PLANS"), _game.orders_locked or _game.deploying)
-	_draw_button(font, "undo", "UNDO", false, _game.deploying or _game.orders_locked or _game.order_history.is_empty())
 	_draw_button(font, "replan", "REPLAN", false, _game.deploying or _game.orders_locked or _game.player_orders.is_empty())
 	_draw_button(font, "rules", "RULES", _game.show_rules)
 	var selected := _game._unit_by_id(_game.selected_unit_id)

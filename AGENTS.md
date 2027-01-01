@@ -66,7 +66,7 @@ Skapa inte stora filer med över 500 rader kod dela istället upp koden i mindre
 - Order fields and constructors: `battle_order.gd`; update its enum and dictionary adapter together if a new order kind is added.
 - Red AI priorities and weights: `_generate_enemy_orders()`, `_enemy_charge_score()`, `_enemy_position_score()`, `_enemy_threat_level()`.
 - Movement, collision, combat, charge, and objective resolution: `battle_resolution.gd`.
-- Input and order assignment: `_gui_input()`, `_handle_board_click()`, `_set_player_order()`. Unit orders are chosen from a popup menu opened by clicking a Blue unit (`_build_unit_menu()`, `BattleRenderer._draw_unit_menu()`, `_activate_menu_item()`); the panel only has Lock/Undo/Replan/Rules buttons.
+- Input and order assignment: `_gui_input()`, `_handle_board_click()`, `_set_player_order()`. Unit orders are chosen from a popup menu opened by clicking a Blue unit (`_build_unit_menu()`, `BattleRenderer._draw_unit_menu()`, `_activate_menu_item()`); the panel only has Lock/Replan/Rules buttons.
 - Resolved/planned attack and charge highlights reuse the hover style via `BattleRenderer._draw_attack_link()` and `_draw_action_cell_overlay()` (no arrows); `previous_enemy_charges` remembers last round's Red charges.
 - Drawing and previews (all in `battle_renderer.gd`): `_draw_board()`, `_draw_move_markers()`, `_draw_unit_inspector()`, `_draw_panel()`.
 - Player-facing rules and onboarding: `README.md` and `BattleRenderer._draw_rules_overlay()`.

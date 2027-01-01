@@ -45,6 +45,10 @@ const ACTIONS := {
 		"label": "Rotate 180", "order": BattleOrder.Kind.ROTATE_180, "targeting": "none",
 		"hint": "will rotate 180 degrees.",
 	},
+	"hold": {
+		"label": "Hold", "targeting": "none",
+		"hint": "removes this unit's order and frees its command point.",
+	},
 }
 
 # The action a BattleOrder.Kind needs permission for (move covers both Move and March).

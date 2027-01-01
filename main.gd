@@ -23,7 +23,6 @@ var terrain: Dictionary = {}
 # Remaining HP of damaged walls, keyed by cell (missing cells are at full HP).
 var wall_hp: Dictionary = {}
 var player_orders: Dictionary = {}
-var order_history: Array[Dictionary] = []
 var locked_player_orders: Dictionary = {}
 var locked_enemy_orders: Dictionary = {}
 var round_start_snapshot: Array[Dictionary] = []
@@ -72,7 +71,6 @@ func _draw() -> void:
 
 func _start_battle() -> void:
 	player_orders.clear()
-	order_history.clear()
 	locked_player_orders.clear()
 	locked_enemy_orders.clear()
 	round_start_snapshot.clear()
@@ -292,8 +290,6 @@ func _gui_input(event: InputEvent) -> void:
 		_end_deployment()
 	elif _button_rect("lock").has_point(panel_click):
 		_lock_and_resolve()
-	elif _button_rect("undo").has_point(panel_click):
-		_undo_last_order()
 	elif _button_rect("replan").has_point(panel_click):
 		_clear_plan()
 	elif _button_rect("rules").has_point(panel_click):
@@ -350,7 +346,9 @@ func _build_unit_menu(unit: Dictionary) -> Array[Dictionary]:
 	var items: Array[Dictionary] = []
 	for action_id in UnitTypes.stat(unit, "actions"):
 		var reason := blocked_reason
-		if reason.is_empty():
+		if action_id == "hold" and not player_orders.has(unit["id"]):
+			reason = "This unit has no order to hold."
+		elif reason.is_empty():
 			reason = UnitActions.unavailable_reason(
 				action_id, unit, units, terrain, BOARD_SIZE, _can_attack_visible_target
 			)
@@ -405,10 +403,22 @@ func _activate_menu_item(item: Dictionary) -> void:
 		status_text = str(item["reason"])
 		return
 	menu_unit_id = ""
-	if UnitActions.ACTIONS[item["id"]]["targeting"] == "none":
+	if item["id"] == "hold":
+		_hold_selected_unit()
+	elif UnitActions.ACTIONS[item["id"]]["targeting"] == "none":
 		_assign_instant(item["id"])
 	else:
 		_choose_mode(item["id"])
+
+
+# Removes the selected unit's order (if any), freeing its command point.
+func _hold_selected_unit() -> void:
+	if game_over or orders_locked or not player_orders.has(selected_unit_id):
+		return
+	player_orders.erase(selected_unit_id)
+	action_mode = ""
+	status_text = "Order removed. The command point is free for another unit."
+	queue_redraw()
 
 
 func _set_player_order(unit_id: String, order: BattleOrder) -> bool:
@@ -423,31 +433,18 @@ func _set_player_order(unit_id: String, order: BattleOrder) -> bool:
 	if not player_orders.has(unit_id) and player_orders.size() >= _command_cap():
 		status_text = "No command points left. Change or clear an existing order."
 		return false
-	order_history.append(BattleRules.copy_orders(player_orders))
 	player_orders[unit_id] = order.duplicate_order()
 	return true
-
-
-func _undo_last_order() -> void:
-	if game_over or orders_locked or order_history.is_empty():
-		status_text = "There is no planning action to undo."
-		return
-	player_orders = order_history.pop_back()
-	selected_unit_id = ""
-	action_mode = ""
-	status_text = "Undid the last order. Review the plan before locking."
-	queue_redraw()
 
 
 func _clear_plan() -> void:
 	if game_over or orders_locked or player_orders.is_empty():
 		status_text = "There are no orders to clear."
 		return
-	order_history.append(BattleRules.copy_orders(player_orders))
 	player_orders.clear()
 	selected_unit_id = ""
 	action_mode = ""
-	status_text = "Plan cleared. Choose orders again or undo to restore it."
+	status_text = "Plan cleared. Choose orders again."
 	queue_redraw()
 
 
@@ -562,7 +559,6 @@ func _resolve_locked_round() -> void:
 	previous_enemy_attack_sources = memory["attack_sources"]
 	battle_log_scroll = 0
 	player_orders.clear()
-	order_history.clear()
 	locked_player_orders.clear()
 	locked_enemy_orders.clear()
 	round_start_snapshot.clear()
@@ -750,16 +746,14 @@ func _cell_name(cell: Vector2i) -> String:
 
 
 func _button_rect(button_name: String) -> Rect2:
-	# One row: lock/resolve, undo, replan, rules. Unit orders live in the click-a-unit menu.
+	# One row: lock/resolve, replan, rules. Unit orders live in the click-a-unit menu.
 	match button_name:
 		"lock":
 			return Rect2(574, 174, 150, 42)
-		"undo":
-			return Rect2(732, 174, 78, 42)
 		"replan":
-			return Rect2(818, 174, 90, 42)
+			return Rect2(732, 174, 90, 42)
 		"rules":
-			return Rect2(916, 174, 82, 42)
+			return Rect2(830, 174, 82, 42)
 		"restart":
 			return Rect2(410, 580, 240, 48)
 	return Rect2()
