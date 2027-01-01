@@ -14,16 +14,17 @@ enum Kind {
 }
 
 var kind: Kind = Kind.NONE
-var target: Vector2i = Vector2i.ZERO
+# Destination of a move or charge, or the aim point of a ground shot (metres).
+var target: Vector2 = Vector2.ZERO
 var target_id: String = ""
 # Half-distance move that keeps the unit's current facing.
 var keep_facing: bool = false
 
 
-static func move_to(cell: Vector2i, hold_facing: bool = false) -> BattleOrder:
+static func move_to(point: Vector2, hold_facing: bool = false) -> BattleOrder:
 	var order := BattleOrder.new()
 	order.kind = Kind.MOVE
-	order.target = cell
+	order.target = point
 	order.keep_facing = hold_facing
 	return order
 
@@ -35,11 +36,11 @@ static func attack(unit_id: String) -> BattleOrder:
 	return order
 
 
-## Fires at a square (no unit targeted). Walls on the square can be breached by breaches_walls units.
-static func attack_cell(cell: Vector2i) -> BattleOrder:
+## Fires at a point (no unit targeted). A breaching unit damages a wall standing on that point.
+static func attack_point(point: Vector2) -> BattleOrder:
 	var order := BattleOrder.new()
 	order.kind = Kind.ATTACK
-	order.target = cell
+	order.target = point
 	return order
 
 
@@ -47,10 +48,10 @@ func is_ground_attack() -> bool:
 	return kind == Kind.ATTACK and target_id.is_empty()
 
 
-static func charge_to(cell: Vector2i) -> BattleOrder:
+static func charge_to(point: Vector2) -> BattleOrder:
 	var order := BattleOrder.new()
 	order.kind = Kind.CHARGE
-	order.target = cell
+	order.target = point
 	return order
 
 

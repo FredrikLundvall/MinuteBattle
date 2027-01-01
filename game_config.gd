@@ -1,42 +1,44 @@
 class_name GameConfig
 extends RefCounted
 
-# Central rules and balance numbers. Per-unit-type stats live in unit_types.gd,
-# terrain properties in terrain.gd and AI tuning in enemy_ai.gd.
+# Central rules and balance numbers. Distances are metres and time is seconds.
+# Per-unit-type stats live in unit_types.gd, terrain in terrain.gd and AI tuning in enemy_ai.gd.
 
-# Board and scale (1 square = 10 m, 1 round = 15 s).
-const BOARD_SIZE := 30
-const OBJECTIVE := Vector2i(14, 14)
+# Battlefield: a continuous 300 x 300 m area. Blue deploys along the bottom edge, Red along the top.
+const BOARD_SIZE := Vector2(300.0, 300.0)
+const BOARD_RECT := Rect2(0.0, 0.0, 300.0, 300.0)
+const OBJECTIVE_POS := Vector2(150.0, 150.0)
+const OBJECTIVE_RADIUS := 15.0
 const OBJECTIVE_ROUNDS_TO_WIN := 4
+
+# Units may be dragged anywhere inside their own zone before round 1.
+const DEPLOYMENT_ZONES := {
+	"player": Rect2(0.0, 220.0, 300.0, 80.0),
+	"enemy": Rect2(0.0, 0.0, 300.0, 80.0),
+}
+# Height of each side's starting line.
+const HOME_Y := {"player": 290.0, "enemy": 10.0}
+
+# Every unit is a circle of this radius. Two units may not overlap.
+const UNIT_RADIUS := 4.5
+const WALL_THICKNESS := 8.0
 
 # Each side may give orders to this many units per round (the rest hold position).
 const COMMAND_POINTS := 4
-const VISION_RANGE := 19
+const VISION_RANGE := 190.0
 
-# Deployment zones: inclusive-start rectangles (x, y, width, height) in board cells, one per team.
-# Units may be dragged anywhere inside their own zone before round 1; terrain may lie inside it.
-const DEPLOYMENT_ZONES := {
-	"player": Rect2i(0, 22, 30, 8),
-	"enemy": Rect2i(0, 0, 30, 8),
-}
+# A round lasts ROUND_SECONDS and is simulated as SUBSTEPS fixed steps.
+const ROUND_SECONDS := 15.0
+const SUBSTEPS := 30
 
-# Starting armies: one unit of each entry per side, placed on its home edge at column x.
-# Blue starts on the bottom edge facing north, Red on the top edge facing south.
-const LINEUP := [
-		{"kind": "Pikemen", "x": 7},
-	{"kind": "LightGun", "x": 10},
-	{"kind": "Musketeers", "x": 14},
-	{"kind": "Cannon", "x": 18},
-	{"kind": "Cavalry", "x": 22},
-]
-
-# Terrain placed at the start of each battle, in order. Cells are kept clear of the objective and
-# spawn squares and away from earlier terrain. Add an entry to place more of a terrain type.
-const TERRAIN_GENERATION := [
-	{"type": "wall", "segments": 2, "min_length": 4, "max_length": 10},
-	{"type": "forest", "segments": 2, "min_length": 3, "max_length": 6},
-	{"type": "water", "segments": 1, "min_length": 4, "max_length": 8},
-]
+# A target is in the firing arc when it lies within this angle of the facing on either side.
+const FIRING_HALF_ARC := PI / 4.0
+# Shots leave smoke circles along the line of fire. Smoke lasts SMOKE_ROUNDS rounds.
+const SMOKE_RADIUS := 15.0
+const SMOKE_ROUNDS := 2
+const SMOKE_SPAWN_DISTANCES := [10.0, 20.0, 30.0]
+# Forest hides a target only from viewers and targets deeper than this from its edge.
+const FOREST_EDGE_SIGHT := 10.0
 
 # Defend order: damage taken from attacks is reduced by this much (Pikemen hedge).
 const DEFEND_REDUCTION := 1
@@ -49,7 +51,7 @@ const MORALE_PER_HP := 10
 const FLANK_MORALE_HIT := 20
 const REAR_MORALE_HIT := 40
 const ROUT_NEIGHBOUR_HIT := 15
-const ROUT_NEIGHBOUR_RANGE := 4
+const ROUT_NEIGHBOUR_RANGE := 40.0
 const MORALE_RECOVERY := 10
 
 # Army morale pool: 1 per HP lost, extra for routs and defeats; holding the objective drains the foe.
@@ -58,16 +60,31 @@ const ARMY_ROUT_LOSS := 4
 const ARMY_DEFEAT_LOSS := 3
 const ARMY_OBJECTIVE_DRAIN := 2
 
+# Starting armies: one unit of each entry per side, placed on its home line at column x (metres).
+const LINEUP := [
+	{"kind": "Pikemen", "x": 75.0},
+	{"kind": "LightGun", "x": 105.0},
+	{"kind": "Musketeers", "x": 145.0},
+	{"kind": "Cannon", "x": 185.0},
+	{"kind": "Cavalry", "x": 225.0},
+]
 
-static func in_deployment_zone(team: String, cell: Vector2i) -> bool:
-	return DEPLOYMENT_ZONES[team].has_point(cell)
+# Terrain placed at the start of each battle, in order. See main.gd _generate_terrain().
+const TERRAIN_GENERATION := [
+	{"type": "wall", "count": 2, "min_length": 40.0, "max_length": 100.0},
+	{"type": "forest", "count": 2, "min_size": 30.0, "max_size": 60.0},
+	{"type": "water", "count": 1, "min_size": 40.0, "max_size": 80.0},
+]
+
+
+static func in_deployment_zone(team: String, point: Vector2) -> bool:
+	return DEPLOYMENT_ZONES[team].has_point(point)
 
 
 static func spawn_units() -> Array[Dictionary]:
 	var spawned: Array[Dictionary] = []
 	for team in ["player", "enemy"]:
-		var home_row := BOARD_SIZE - 1 if team == "player" else 0
-		var facing := Vector2i(0, -1) if team == "player" else Vector2i(0, 1)
+		var facing := -PI / 2.0 if team == "player" else PI / 2.0
 		var counts: Dictionary = {}
 		for entry in LINEUP:
 			var kind: String = entry["kind"]
@@ -77,7 +94,7 @@ static func spawn_units() -> Array[Dictionary]:
 				"team": team,
 				"kind": kind,
 				"weight": UnitTypes.kind_stat(kind, "weight"),
-				"pos": Vector2i(entry["x"], home_row),
+				"pos": Vector2(entry["x"], HOME_Y[team]),
 				"facing": facing,
 				"hp": UnitTypes.kind_stat(kind, "hp"),
 			})

@@ -10,23 +10,23 @@ extends RefCounted
 #   3. resolve it in battle_resolution.gd;
 #   4. list its id in the "actions" of the unit types that may use it.
 #
-# Keys: label, order (BattleOrder.Kind), targeting ("cell" pick a square, "unit" pick a target unit,
+# Keys: label, order (BattleOrder.Kind), targeting ("point" pick a spot, "unit" pick a target unit,
 # "none" applies at once), hint (status text shown when chosen).
 const ACTIONS := {
 	"move": {
-		"label": "Move", "order": BattleOrder.Kind.MOVE, "targeting": "cell",
-		"hint": "Move: full range, faces the last step walked; units that can overrun may target occupied squares.",
+		"label": "Move", "order": BattleOrder.Kind.MOVE, "targeting": "point",
+		"hint": "Move: up to 30 m around obstacles, faces the direction it ends up walking; units that can overrun may target occupied spots.",
 	},
 	"half_move": {
-		"label": "March", "order": BattleOrder.Kind.MOVE, "targeting": "cell",
-		"hint": "Flank march: half range, keeps the current facing; units that can overrun may target occupied squares.",
+		"label": "March", "order": BattleOrder.Kind.MOVE, "targeting": "point",
+		"hint": "Flank march: up to half range, keeps the current facing; units that can overrun may target occupied spots.",
 	},
 	"attack": {
 		"label": "Attack", "order": BattleOrder.Kind.ATTACK, "targeting": "unit",
-		"hint": "Attack targets within range and the facing arc (45 degrees either side) are highlighted. Ranged units can also fire at an empty square in that arc, and the shot carries on along its line; cannons and light guns can breach walls.",
+		"hint": "Attack targets within range and the 90 degree firing arc are highlighted. Ranged units can also fire at open ground in that arc, and the shot carries on along its line; cannons and light guns can breach walls.",
 	},
 	"charge": {
-		"label": "Charge", "order": BattleOrder.Kind.CHARGE, "targeting": "cell",
+		"label": "Charge", "order": BattleOrder.Kind.CHARGE, "targeting": "point",
 		"hint": "Choose a charge destination within the firing arc and charge range.",
 	},
 	"defend": {
@@ -70,14 +70,7 @@ const ORDER_ACTION := {
 
 # Empty string when the action can be ordered now, otherwise the reason it cannot.
 # can_target is a Callable(unit, target) -> bool that decides whether a visible enemy may be attacked.
-static func unavailable_reason(
-	action_id: String,
-	unit: Dictionary,
-	units: Array[Dictionary],
-	terrain: Dictionary,
-	board_size: int,
-	can_target: Callable
-) -> String:
+static func unavailable_reason(action_id: String, unit: Dictionary, units: Array, terrain: Array, can_target: Callable) -> String:
 	match action_id:
 		"overwatch":
 			if BattleRules.is_spiked(unit):
@@ -86,17 +79,10 @@ static func unavailable_reason(
 				return "Reloading."
 			return ""
 		"move", "half_move", "charge":
-			var radius := BattleRules.movement_range(unit)
-			var origin: Vector2i = unit["pos"]
-			for dy in range(-radius, radius + 1):
-				var span := radius - absi(dy)
-				for dx in range(-span, span + 1):
-					var cell := origin + Vector2i(dx, dy)
-					if action_id == "charge":
-						if BattleRules.can_charge_to(unit, cell, terrain, board_size):
-							return ""
-					elif BattleRules.can_move_to(unit, cell, units, terrain, board_size, action_id == "half_move"):
-						return ""
+			var actions := BattleRules.enumerate_unit_actions(unit, units, terrain)
+			var key := "charge_cells" if action_id == "charge" else ("half_move_cells" if action_id == "half_move" else "move_cells")
+			if not actions[key].is_empty():
+				return ""
 			return "No charge destination in the firing arc." if action_id == "charge" else "No legal destination."
 		"attack":
 			if BattleRules.is_spiked(unit):
@@ -106,9 +92,20 @@ static func unavailable_reason(
 			for target in units:
 				if target["team"] != unit["team"] and can_target.call(unit, target):
 					return ""
-			for y in range(board_size):
-				for x in range(board_size):
-					if BattleRules.can_fire_at_cell(unit, Vector2i(x, y), units, terrain, board_size):
-						return ""
-			return "No visible enemy or empty square in range and firing arc."
+			if _has_ground_shot(unit, units, terrain):
+				return ""
+			return "No visible enemy or open ground in range and firing arc."
 	return ""
+
+
+static func _has_ground_shot(unit: Dictionary, units: Array, terrain: Array) -> bool:
+	if not BattleRules.needs_reload(unit):
+		return false
+	var near := BattleRules.min_attack_range(unit)
+	var far := BattleRules.attack_range(unit)
+	for step in range(-3, 4):
+		for distance in [near, (near + far) * 0.5, far]:
+			var aim: Vector2 = unit["pos"] + Vector2.from_angle(unit["facing"] + step * PI / 12.0) * distance
+			if BattleRules.can_fire_at_point(unit, aim, units, terrain):
+				return true
+	return false

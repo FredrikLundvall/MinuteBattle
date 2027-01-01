@@ -2,7 +2,7 @@ class_name BattleUnitStats
 extends RefCounted
 
 
-# Units created without morale fields (old tests, fresh spawns) count as steady and not routing.
+# Units created without morale fields (fresh spawns, tests) count as steady and not routing.
 static func morale_of(unit: Dictionary) -> int:
 	return int(unit.get("morale", GameConfig.MAX_MORALE))
 
@@ -11,15 +11,15 @@ static func is_routing(unit: Dictionary) -> bool:
 	return int(unit.get("routing", 0)) > 0
 
 
-static func movement_range(unit: Dictionary) -> int:
-	return int(UnitTypes.stat(unit, "move"))
+static func movement_range(unit: Dictionary) -> float:
+	return float(UnitTypes.stat(unit, "move"))
 
 
-static func movement_range_for(unit: Dictionary, keep_facing: bool) -> int:
-	return floori(movement_range(unit) / 2.0) if keep_facing else movement_range(unit)
+static func movement_range_for(unit: Dictionary, keep_facing: bool) -> float:
+	return movement_range(unit) * 0.5 if keep_facing else movement_range(unit)
 
 
-# Units that fire reload for a round afterwards; reloading = true in the unit dictionary blocks shooting.
+# Ranged units reload after firing; reloading = true in the unit dictionary blocks shooting.
 static func needs_reload(unit: Dictionary) -> bool:
 	return bool(UnitTypes.stat(unit, "reloads"))
 
@@ -49,30 +49,29 @@ static func is_spiked(unit: Dictionary) -> bool:
 	return bool(unit.get("spiked", false))
 
 
-static func attack_range(unit: Dictionary) -> int:
-	return int(UnitTypes.stat(unit, "attack_range"))
+static func attack_range(unit: Dictionary) -> float:
+	return float(UnitTypes.stat(unit, "attack_range"))
 
 
-# Units such as cannons cannot hit targets that are too close.
-static func min_attack_range(unit: Dictionary) -> int:
-	return int(UnitTypes.stat(unit, "min_attack_range"))
+static func min_attack_range(unit: Dictionary) -> float:
+	return float(UnitTypes.stat(unit, "min_attack_range"))
 
 
-static func in_attack_range(unit: Dictionary, from: Vector2i, to: Vector2i) -> bool:
-	var distance := BattleGeometry.manhattan(from, to)
-	return distance <= attack_range(unit) and distance >= min_attack_range(unit)
+static func in_attack_range(unit: Dictionary, from: Vector2, to: Vector2) -> bool:
+	var distance := from.distance_to(to)
+	return distance <= attack_range(unit) + 0.0001 and distance >= min_attack_range(unit) - 0.0001
 
 
 static func attack_damage(unit: Dictionary) -> int:
 	return int(UnitTypes.stat(unit, "damage"))
 
 
-static func charge_range(unit: Dictionary) -> int:
-	return floori(movement_range(unit) * float(UnitTypes.stat(unit, "charge_factor")))
+static func charge_range(unit: Dictionary) -> float:
+	return movement_range(unit) * float(UnitTypes.stat(unit, "charge_factor"))
 
 
 static func can_charge(unit: Dictionary) -> bool:
-	return charge_range(unit) > 0
+	return charge_range(unit) > 0.0
 
 
 static func can_defend(unit: Dictionary) -> bool:

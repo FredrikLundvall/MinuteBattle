@@ -1,141 +1,145 @@
 class_name BattleActions
 extends RefCounted
 
+# Legal moves, charges and shots in continuous space. Candidate points are sampled around a unit and at
+# tactical spots, and each one is checked with the same rules that resolution uses.
+
+const RING_STEPS := 16
+const RING_FRACTIONS := [0.3333, 0.6667, 1.0]
+const FLANK_OFFSET := 12.0
+
 
 # Routing units run straight toward their home edge (Blue: bottom, Red: top), as far as they can.
-static func flee_destination(
-	unit: Dictionary,
-	units: Array[Dictionary],
-	terrain: Dictionary,
-	board_size: int
-) -> Vector2i:
-	var home := Vector2i(0, 1) if unit["team"] == "player" else Vector2i(0, -1)
-	for distance in range(BattleUnitStats.movement_range(unit), 0, -1):
-		var cell: Vector2i = unit["pos"] + home * distance
-		if can_move_to(unit, cell, units, terrain, board_size) and not BattleUnitState.occupied(units, cell, unit["id"]):
-			return cell
+static func flee_destination(unit: Dictionary, units: Array, terrain: Array) -> Vector2:
+	var home := Vector2.DOWN if unit["team"] == "player" else Vector2.UP
+	for distance in range(int(BattleUnitStats.movement_range(unit)), 0, -1):
+		var point: Vector2 = unit["pos"] + home * float(distance)
+		if can_move_to(unit, point, units, terrain):
+			return point
 	return unit["pos"]
 
 
-# Normal moves face the direction of the last step walked; half-distance (keep_facing) moves keep the facing.
-static func facing_after_move(
-	unit: Dictionary,
-	destination: Vector2i,
-	terrain: Dictionary,
-	board_size: int,
-	keep_facing: bool
-) -> Vector2i:
-	if keep_facing or destination == unit["pos"]:
+# Normal moves face the direction of the last stretch walked; half-distance (keep_facing) moves keep the facing.
+static func facing_after_move(unit: Dictionary, destination: Vector2, terrain: Array, keep_facing: bool) -> float:
+	if keep_facing or destination.is_equal_approx(unit["pos"]):
 		return unit["facing"]
-	var path := BattleGeometry.walk_path(unit["pos"], destination, terrain, board_size)
-	if path.is_empty():
-		return BattleGeometry.facing_toward(unit["pos"], destination, unit["facing"])
-	var previous: Vector2i = unit["pos"] if path.size() < 2 else path[path.size() - 2]
-	return path[path.size() - 1] - previous
+	var route := BattleGeometry.walk_path(unit["pos"], destination, terrain)
+	if route.is_empty():
+		return (destination - unit["pos"]).angle()
+	var previous: Vector2 = unit["pos"] if route.size() < 2 else route[route.size() - 2]
+	return (route[route.size() - 1] - previous).angle()
 
 
-static func can_move_to(
-	unit: Dictionary,
-	cell: Vector2i,
-	units: Array[Dictionary],
-	terrain: Dictionary,
-	board_size: int,
-	keep_facing: bool = false
-) -> bool:
-	if not BattleGeometry.is_inside_board(cell, board_size) or cell == unit["pos"]:
+static func can_move_to(unit: Dictionary, point: Vector2, units: Array, terrain: Array, keep_facing: bool = false) -> bool:
+	if point.is_equal_approx(unit["pos"]):
 		return false
-	var walk := BattleGeometry.walk_path(unit["pos"], cell, terrain, board_size)
-	if walk.is_empty() or walk.size() > BattleUnitStats.movement_range_for(unit, keep_facing):
+	var route := BattleGeometry.walk_path(unit["pos"], point, terrain)
+	if route.is_empty():
 		return false
-	return UnitTypes.stat(unit, "can_overrun") or not BattleUnitState.occupied(units, cell, unit["id"])
+	if BattleGeometry.path_length(unit["pos"], route) > BattleUnitStats.movement_range_for(unit, keep_facing) + 0.001:
+		return false
+	return UnitTypes.stat(unit, "can_overrun") or not BattleUnitState.occupied(units, point, unit["id"])
 
 
-static func can_charge_to(
-	unit: Dictionary,
-	destination: Vector2i,
-	terrain: Dictionary,
-	board_size: int
-) -> bool:
+# A charge is a straight line within charge range and the firing arc, with a clear swept footprint.
+static func can_charge_to(unit: Dictionary, destination: Vector2, terrain: Array) -> bool:
 	return (
 		BattleUnitStats.can_charge(unit)
-		and BattleGeometry.is_inside_board(destination, board_size)
-		and destination != unit["pos"]
-		and BattleGeometry.manhattan(unit["pos"], destination) <= BattleUnitStats.charge_range(unit)
-		and BattleGeometry.is_in_field_of_fire(unit["pos"], destination, unit["facing"])
-		and BattleGeometry.is_path_clear(unit["pos"], destination, terrain)
+		and GameConfig.BOARD_RECT.has_point(destination)
+		and not destination.is_equal_approx(unit["pos"])
+		and unit["pos"].distance_to(destination) <= BattleUnitStats.charge_range(unit) + 0.001
+		and BattleGeometry.in_field_of_fire(unit["pos"], unit["facing"], destination)
+		and BattleGeometry.path_clear(unit["pos"], destination, terrain)
 	)
 
 
-static func can_attack_target(
-	attacker: Dictionary,
-	target: Dictionary,
-	terrain: Dictionary
-) -> bool:
+# Where a charge on a target ends: just touching the target's footprint, on the charger's side.
+static func charge_stop_point(charger_pos: Vector2, target_pos: Vector2) -> Vector2:
+	var direction := (target_pos - charger_pos).normalized()
+	return target_pos - direction * 2.0 * GameConfig.UNIT_RADIUS
+
+
+static func can_attack_target(attacker: Dictionary, target: Dictionary, terrain: Array) -> bool:
 	return (
 		not BattleUnitStats.is_reloading(attacker)
 		and not BattleUnitStats.is_spiked(attacker)
 		and BattleUnitStats.in_attack_range(attacker, attacker["pos"], target["pos"])
-		and BattleGeometry.is_in_field_of_fire(attacker["pos"], target["pos"], attacker["facing"])
-		and BattleGeometry.has_line_of_sight(attacker["pos"], target["pos"], terrain)
+		and BattleGeometry.in_field_of_fire(attacker["pos"], attacker["facing"], target["pos"])
+		and not BattleGeometry.sight_blocked(attacker["pos"], target["pos"], terrain)
 	)
 
 
-static func can_fire_at_cell(
-	attacker: Dictionary,
-	cell: Vector2i,
-	units: Array[Dictionary],
-	terrain: Dictionary,
-	board_size: int
-) -> bool:
-	# Only ranged units fire at squares; a square must be empty ground, or a breakable wall for breaches_walls units.
-	if BattleUnitStats.attack_range(attacker) <= 1 or not BattleGeometry.is_inside_board(cell, board_size):
+# Ranged units may fire at open ground or at a wall they can breach, within range, arc and sight.
+static func can_fire_at_point(attacker: Dictionary, aim: Vector2, units: Array, terrain: Array) -> bool:
+	if not BattleUnitStats.needs_reload(attacker) or not GameConfig.BOARD_RECT.has_point(aim):
 		return false
 	if BattleUnitStats.is_reloading(attacker) or BattleUnitStats.is_spiked(attacker):
 		return false
-	if not BattleUnitState.unit_at(units, cell).is_empty():
+	if not BattleUnitState.unit_at(units, aim).is_empty():
 		return false
-	if not BattleUnitStats.in_attack_range(attacker, attacker["pos"], cell):
+	if not BattleUnitStats.in_attack_range(attacker, attacker["pos"], aim):
 		return false
-	if not BattleGeometry.is_in_field_of_fire(attacker["pos"], cell, attacker["facing"]):
+	if not BattleGeometry.in_field_of_fire(attacker["pos"], attacker["facing"], aim):
 		return false
-	if not BattleGeometry.has_line_of_sight(attacker["pos"], cell, terrain):
+	var feature := BattleGeometry.feature_at(aim, terrain)
+	var on_wall: bool = feature >= 0 and terrain[feature]["type"] == "wall"
+	if feature >= 0 and not (on_wall and UnitTypes.stat(attacker, "breaches_walls")):
 		return false
-	var terrain_id := Terrain.type_at(terrain, cell)
-	if terrain_id.is_empty():
-		return true
-	return Terrain.max_hp(terrain_id) > 0 and UnitTypes.stat(attacker, "breaches_walls")
+	return not BattleGeometry.sight_blocked(attacker["pos"], aim, terrain, feature if on_wall else -1)
 
 
-static func enumerate_unit_actions(
-	unit: Dictionary,
-	units: Array[Dictionary],
-	terrain: Dictionary,
-	board_size: int
-) -> Dictionary:
-	var move_cells: Array[Vector2i] = []
-	var half_move_cells: Array[Vector2i] = []
-	var charge_cells: Array[Vector2i] = []
+# Candidate destinations: rings around the unit at three distances, the objective, flank points beside each
+# opposing unit, and cover points beside each wall. Legality is checked by the caller.
+static func sample_points(unit: Dictionary, opposing: Array, terrain: Array) -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	var radius := BattleUnitStats.movement_range(unit)
+	if radius > 0.0:
+		for fraction in RING_FRACTIONS:
+			for step in range(RING_STEPS):
+				points.append(unit["pos"] + Vector2.from_angle(TAU * step / RING_STEPS) * radius * fraction)
+	points.append(GameConfig.OBJECTIVE_POS)
+	for other in opposing:
+		for side in [-1.0, 1.0]:
+			points.append(other["pos"] + Vector2.from_angle(other["facing"] + PI / 2.0) * side * FLANK_OFFSET)
+	var cover := GameConfig.WALL_THICKNESS * 0.5 + GameConfig.UNIT_RADIUS + 2.0
+	for feature in terrain:
+		if feature["type"] == "wall":
+			var a: Vector2 = feature["a"]
+			var b: Vector2 = feature["b"]
+			var normal := (b - a).orthogonal().normalized() * cover
+			var middle := (a + b) * 0.5
+			points.append(middle + normal)
+			points.append(middle - normal)
+	return points
+
+
+# Everything a unit could order right now, for the AI and the unit inspector.
+static func enumerate_unit_actions(unit: Dictionary, units: Array, terrain: Array) -> Dictionary:
+	var move_cells: Array[Vector2] = []
+	var half_move_cells: Array[Vector2] = []
+	var charge_cells: Array[Vector2] = []
 	var attack_targets: Array[Dictionary] = []
 	var in_range_targets: Array[Dictionary] = []
-	var target_team := "enemy" if unit["team"] == "player" else "player"
+	var opposing: Array[Dictionary] = []
+	for other in units:
+		if other["team"] != unit["team"]:
+			opposing.append(other)
 
-	for y in range(board_size):
-		for x in range(board_size):
-			var cell := Vector2i(x, y)
-			if can_move_to(unit, cell, units, terrain, board_size):
-				move_cells.append(cell)
-			if can_move_to(unit, cell, units, terrain, board_size, true):
-				half_move_cells.append(cell)
-			if can_charge_to(unit, cell, terrain, board_size):
-				charge_cells.append(cell)
+	if BattleUnitStats.movement_range(unit) > 0.0:
+		for point in sample_points(unit, opposing, terrain):
+			if can_move_to(unit, point, units, terrain):
+				move_cells.append(point)
+			if can_move_to(unit, point, units, terrain, true):
+				half_move_cells.append(point)
 
-	for target in units:
-		if target["team"] != target_team:
-			continue
+	for target in opposing:
 		if BattleUnitStats.in_attack_range(unit, unit["pos"], target["pos"]):
 			in_range_targets.append(target)
 			if can_attack_target(unit, target, terrain):
 				attack_targets.append(target)
+		var stop := charge_stop_point(unit["pos"], target["pos"])
+		if can_charge_to(unit, stop, terrain):
+			charge_cells.append(stop)
 
 	var rotations: Array[BattleOrder.Kind] = []
 	for kind in [BattleOrder.Kind.ROTATE_CW, BattleOrder.Kind.ROTATE_CCW, BattleOrder.Kind.ROTATE_180]:

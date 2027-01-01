@@ -12,68 +12,77 @@ const WEIGHTS := {
 	"attack_jitter": 0.2,
 	"charge_jitter": 0.2,
 	"move_jitter": 0.25,
-	"objective_distance": 2.0,      # position score per square from the objective (lower is better)
-	"objective_hold": 4.0,          # bonus for standing on the objective
+	"objective_distance": 0.2,      # position score per metre from the objective (lower is better)
+	"objective_hold": 4.0,          # bonus for standing inside the objective circle
 	"objective_leave_penalty": 3.0,
-	"enemy_distance": 0.35,         # position score per square from the nearest visible player unit
+	"enemy_distance": 0.035,        # position score per metre from the nearest visible player unit
+	"flank_bonus": 1.5,             # bonus per visible player unit whose facing the spot lies behind
 	"occupied_penalty": 20.0,
-	"threat_attack": 4.0,           # penalty for a square a player unit could shoot
-	"threat_charge": 6.0,           # penalty for a square a player unit could charge
+	"threat_attack": 4.0,           # penalty for a spot a player unit could shoot
+	"threat_charge": 6.0,           # penalty for a spot a player unit could charge
 }
 
 
-# Picks Red's starting squares inside its deployment zone. Each unit type has a preferred distance
+# Picks Red's starting spots inside its deployment zone. Each unit type has a preferred distance
 # from the objective: Pikemen take the front, Cavalry the flanks, guns and Cannon the rear.
-static func tactical_deployment(units: Array[Dictionary], terrain: Dictionary, zone: Rect2i, board_size: int, objective: Vector2i) -> void:
-	var taken: Dictionary = {}
+static func tactical_deployment(units: Array[Dictionary], terrain: Array, zone: Rect2, objective: Vector2) -> void:
+	var taken: Array[Vector2] = []
 	for unit in units:
 		if unit["team"] == "player":
-			taken[unit["pos"]] = true
+			taken.append(unit["pos"])
 	for kind in ["Pikemen", "Cavalry", "Musketeers", "LightGun", "Cannon"]:
 		for unit in units:
 			if unit["team"] != "enemy" or unit["kind"] != kind:
 				continue
-			var best_cell: Vector2i = unit["pos"]
+			var best_point: Vector2 = unit["pos"]
 			var best_score := INF
-			for y in range(zone.position.y, zone.end.y):
-				for x in range(zone.position.x, zone.end.x):
-					var cell := Vector2i(x, y)
-					if cell.x >= board_size or cell.y >= board_size or taken.has(cell) or Terrain.blocks_movement(terrain, cell):
+			var y := zone.position.y + 5.0
+			while y <= zone.end.y - 5.0:
+				var x := zone.position.x + 5.0
+				while x <= zone.end.x - 5.0:
+					var point := Vector2(x, y)
+					x += 6.0
+					if not BattleGeometry.position_clear(point, terrain) or _overlaps(point, taken):
 						continue
-					var score := _deployment_score(kind, cell, objective, board_size)
+					var score := _deployment_score(kind, point, objective)
 					if score < best_score:
 						best_score = score
-						best_cell = cell
-			unit["pos"] = best_cell
-			taken[best_cell] = true
+						best_point = point
+				y += 6.0
+			unit["pos"] = best_point
+			taken.append(best_point)
 
 
-static func _deployment_score(kind: String, cell: Vector2i, objective: Vector2i, board_size: int) -> float:
-	var distance := BattleRules.manhattan(cell, objective)
-	var centre := (board_size - 1) / 2.0
+static func _overlaps(point: Vector2, taken: Array[Vector2]) -> bool:
+	for other in taken:
+		if other.distance_to(point) < 2.0 * GameConfig.UNIT_RADIUS:
+			return true
+	return false
+
+
+static func _deployment_score(kind: String, point: Vector2, objective: Vector2) -> float:
+	var distance := point.distance_to(objective)
+	var centre := GameConfig.BOARD_SIZE.x / 2.0
 	match kind:
-		"Pikemen":
-			return float(distance)
 		"Cavalry":
-			return -absf(cell.x - centre) + 0.3 * absf(distance - 10)
+			return -absf(point.x - centre) * 0.1 + 0.03 * absf(distance - 100.0)
 		"Musketeers":
-			return absf(distance - 8)
+			return absf(distance - 80.0)
 		"LightGun":
-			return absf(distance - 5)
+			return absf(distance - 50.0)
 		"Cannon":
-			return absf(distance - 14) + 0.5 * cell.y
-	return float(distance)
+			return absf(distance - 140.0) + 0.05 * point.y
+	return distance
 
 
-# context: {"terrain", "board_size", "objective", "command_points", "rng"}
+# context: {"terrain", "objective", "command_points", "rng"}
 static func generate_orders(round_start: Array[Dictionary], context: Dictionary) -> Dictionary:
-	var terrain: Dictionary = context["terrain"]
-	var board_size: int = context["board_size"]
-	var objective: Vector2i = context["objective"]
+	var terrain: Array = context["terrain"]
+	var objective: Vector2 = context["objective"]
 	var rng: RandomNumberGenerator = context["rng"]
 	var result: Dictionary = {}
 	var player_units: Array[Dictionary] = []
-	var seen := BattleRules.visible_enemy_ids(round_start, "enemy", terrain, board_size)
+	var seen := BattleRules.visible_enemy_ids(round_start, "enemy", terrain)
 	for unit in round_start:
 		if unit["team"] == "player" and seen.has(unit["id"]):
 			player_units.append(unit)
@@ -81,21 +90,22 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 	for enemy in round_start:
 		if enemy["team"] != "enemy" or BattleRules.is_routing(enemy):
 			continue
-		var actions := BattleRules.enumerate_unit_actions(enemy, round_start, terrain, board_size)
+		var actions := BattleRules.enumerate_unit_actions(enemy, round_start, terrain)
 		var attack_targets: Array[Dictionary] = actions["attack_targets"]
 		var in_range_targets: Array[Dictionary] = actions["in_range_targets"]
 
 		var best_charge: Dictionary = {}
 		var best_charge_score := -INF
 		for player in player_units:
-			if not (player["pos"] in actions["charge_cells"]):
+			var stop := BattleRules.charge_stop_point(enemy["pos"], player["pos"])
+			if not BattleRules.can_charge_to(enemy, stop, terrain):
 				continue
 			var score := _charge_score(enemy, player) + rng.randf_range(0.0, WEIGHTS["charge_jitter"])
 			if score > best_charge_score:
 				best_charge_score = score
 				best_charge = player
 		if not best_charge.is_empty() and best_charge_score >= WEIGHTS["charge_min_score"]:
-			result[enemy["id"]] = BattleOrder.charge_to(best_charge["pos"])
+			result[enemy["id"]] = BattleOrder.charge_to(BattleRules.charge_stop_point(enemy["pos"], best_charge["pos"]))
 			continue
 
 		if not attack_targets.is_empty():
@@ -103,7 +113,7 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 			var best_attack_score := -INF
 			for target in attack_targets:
 				var score: float = (UnitTypes.stat(target, "hp") - int(target["hp"])) * WEIGHTS["attack_wound_weight"]
-				if target["pos"] == objective:
+				if target["pos"].distance_to(objective) <= GameConfig.OBJECTIVE_RADIUS:
 					score += WEIGHTS["attack_objective_bonus"]
 				score += rng.randf_range(0.0, WEIGHTS["attack_jitter"])
 				if score > best_attack_score:
@@ -112,9 +122,9 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 			result[enemy["id"]] = BattleOrder.attack(best_target["id"])
 			continue
 
-		var wall_cell := _best_wall_target(enemy, player_units, round_start, terrain, board_size, rng)
-		if wall_cell != Vector2i(-1, -1):
-			result[enemy["id"]] = BattleOrder.attack_cell(wall_cell)
+		var aim := _best_ground_target(enemy, player_units, round_start, terrain, rng)
+		if aim != Vector2.INF:
+			result[enemy["id"]] = BattleOrder.attack_point(aim)
 			continue
 
 		if _should_overwatch(enemy, player_units):
@@ -126,27 +136,28 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 			result[enemy["id"]] = rotation_toward(enemy, target["pos"], rng)
 			continue
 
-		var best_cell: Vector2i = enemy["pos"]
-		var best_score := _position_score(enemy, enemy["pos"], player_units, round_start, context)
-		for cell in actions["move_cells"]:
-			var score := _position_score(enemy, cell, player_units, round_start, context)
+		var best_point: Vector2 = enemy["pos"]
+		var best_score := _position_score(enemy, enemy["pos"], player_units, round_start, terrain, objective)
+		for point in actions["move_cells"]:
+			var score := _position_score(enemy, point, player_units, round_start, terrain, objective)
 			score += rng.randf_range(0.0, WEIGHTS["move_jitter"])
 			if score < best_score:
 				best_score = score
-				best_cell = cell
-		if best_cell != enemy["pos"]:
-			result[enemy["id"]] = BattleOrder.move_to(best_cell)
+				best_point = point
+		if not best_point.is_equal_approx(enemy["pos"]):
+			result[enemy["id"]] = BattleOrder.move_to(best_point)
 		elif UnitTypes.stat(enemy, "ai_idle") == "defend" and BattleRules.can_defend(enemy):
-			var threatened := _threat_level(enemy, enemy["pos"], player_units, context) > 0.0
+			var threatened := _threat_level(enemy, enemy["pos"], player_units, terrain) > 0.0
+			var in_objective: bool = enemy["pos"].distance_to(objective) <= GameConfig.OBJECTIVE_RADIUS
 			result[enemy["id"]] = BattleOrder.simple(
-				BattleOrder.Kind.DEFEND if threatened or enemy["pos"] == objective else BattleOrder.Kind.ROTATE_CW
+				BattleOrder.Kind.DEFEND if threatened or in_objective else BattleOrder.Kind.ROTATE_CW
 			)
 		else:
-			var focus: Vector2i = objective
+			var focus: Vector2 = objective
 			if not player_units.is_empty():
 				var closest: Dictionary = player_units[0]
 				for player in player_units:
-					if BattleRules.manhattan(enemy["pos"], player["pos"]) < BattleRules.manhattan(enemy["pos"], closest["pos"]):
+					if enemy["pos"].distance_to(player["pos"]) < enemy["pos"].distance_to(closest["pos"]):
 						closest = player
 				focus = closest["pos"]
 			result[enemy["id"]] = rotation_toward(enemy, focus, rng)
@@ -168,81 +179,68 @@ static func _should_overwatch(enemy: Dictionary, player_units: Array[Dictionary]
 		return false
 	for player in player_units:
 		var reach := BattleRules.attack_range(enemy) + BattleRules.movement_range(player)
-		if BattleRules.manhattan(enemy["pos"], player["pos"]) <= reach:
+		if enemy["pos"].distance_to(player["pos"]) <= reach:
 			return true
 	return false
 
 
-
-# A breaching unit with no unit target shoots the wall nearest a visible Blue unit, if one is in its firing arc.
-# Returns (-1, -1) when there is no such wall.
-static func _best_wall_target(
+# A breaching unit with no unit target shoots the wall midpoint nearest a visible Blue unit, if it can fire there.
+# Returns Vector2.INF when there is no such wall.
+static func _best_ground_target(
 	enemy: Dictionary,
 	player_units: Array[Dictionary],
 	round_start: Array[Dictionary],
-	terrain: Dictionary,
-	board_size: int,
+	terrain: Array,
 	rng: RandomNumberGenerator
-) -> Vector2i:
-	var best := Vector2i(-1, -1)
+) -> Vector2:
+	var best := Vector2.INF
 	var best_score := -INF
-	for key in terrain.keys():
-		var cell: Vector2i = key
-		if not BattleRules.can_fire_at_cell(enemy, cell, round_start, terrain, board_size):
+	for feature in terrain:
+		if feature["type"] != "wall":
 			continue
-		var nearest := 0
+		var aim: Vector2 = (feature["a"] + feature["b"]) * 0.5
+		if not BattleRules.can_fire_at_point(enemy, aim, round_start, terrain):
+			continue
+		var nearest := 0.0
 		for player in player_units:
-			var distance := BattleRules.manhattan(cell, player["pos"])
-			nearest = distance if nearest == 0 else mini(nearest, distance)
-		var score := -float(nearest) + rng.randf_range(0.0, 0.5)
+			var distance: float = aim.distance_to(player["pos"])
+			nearest = distance if nearest == 0.0 else minf(nearest, distance)
+		var score := -nearest * 0.1 + rng.randf_range(0.0, 0.5)
 		if score > best_score:
 			best_score = score
-			best = cell
+			best = aim
 	return best
 
 
-static func rotation_toward(unit: Dictionary, target_pos: Vector2i, rng: RandomNumberGenerator) -> BattleOrder:
-	var best_orders: Array[BattleOrder.Kind] = []
-	var best_alignment := -INF
+# Orders the rotation that points the unit's facing closest to the target.
+static func rotation_toward(unit: Dictionary, target_pos: Vector2, rng: RandomNumberGenerator) -> BattleOrder:
+	var best_kinds: Array[BattleOrder.Kind] = []
+	var best_error := INF
+	var bearing: float = (target_pos - unit["pos"]).angle()
 	for candidate in [BattleOrder.Kind.ROTATE_CW, BattleOrder.Kind.ROTATE_CCW, BattleOrder.Kind.ROTATE_180]:
 		if not BattleRules.allows_order(unit, candidate):
 			continue
-		var candidate_facing: Vector2i
-		match candidate:
-			BattleOrder.Kind.ROTATE_CW:
-				candidate_facing = BattleRules.rotate_facing_clockwise(unit["facing"])
-			BattleOrder.Kind.ROTATE_CCW:
-				candidate_facing = BattleRules.rotate_facing_counterclockwise(unit["facing"])
-			_:
-				candidate_facing = -unit["facing"]
-		var alignment := _facing_alignment(unit["pos"], target_pos, candidate_facing)
-		if alignment > best_alignment and not is_equal_approx(alignment, best_alignment):
-			best_alignment = alignment
-			best_orders = [candidate]
-		elif is_equal_approx(alignment, best_alignment):
-			best_orders.append(candidate)
-	return BattleOrder.simple(best_orders[rng.randi_range(0, best_orders.size() - 1)])
+		var facing := BattleGeometry.facing_after_rotation(unit["facing"], candidate)
+		var error := absf(angle_difference(facing, bearing))
+		if error < best_error - 0.0001:
+			best_error = error
+			best_kinds = [candidate]
+		elif absf(error - best_error) <= 0.0001:
+			best_kinds.append(candidate)
+	if best_kinds.is_empty():
+		return BattleOrder.new()
+	return BattleOrder.simple(best_kinds[rng.randi_range(0, best_kinds.size() - 1)])
 
 
-static func _facing_alignment(origin: Vector2i, target: Vector2i, facing: Vector2i) -> float:
-	var to_target := Vector2(target - origin)
-	if to_target == Vector2.ZERO:
-		return 1.0
-	return Vector2(facing).normalized().dot(to_target.normalized())
-
-
+# Damage and penalty of charging a target from the charger's position, with the impact side.
 static func _charge_score(charger: Dictionary, target: Dictionary) -> float:
-	var path := BattleRules.movement_path(charger["pos"], target["pos"])
-	var previous_cell: Vector2i = charger["pos"] if path.size() < 2 else path[path.size() - 2]
-	var approach: Vector2i = previous_cell - target["pos"]
-	var alignment: int = approach.x * target["facing"].x + approach.y * target["facing"].y
-	var multiplier := 1 if alignment > 0 else (2 if alignment == 0 else 3)
-	var damage: int = multiplier * int(UnitTypes.stat(charger, "charge_damage"))
+	var side := BattleGeometry.impact_side(charger["pos"] - target["pos"], target["facing"])
+	var damage: int = BattleGeometry.impact_multiplier(side) * int(UnitTypes.stat(charger, "charge_damage"))
 	var score := float(damage)
 	if damage >= int(target["hp"]):
 		score += WEIGHTS["kill_bonus"]
 	var penalty: Dictionary = UnitTypes.stat(target, "ai_charge_penalty")
-	if alignment > 0:
+	if side == "front":
 		if not penalty.get("loaded_only", false) or not BattleRules.is_reloading(target):
 			score -= float(penalty.get("front", 0.0))
 	else:
@@ -252,34 +250,41 @@ static func _charge_score(charger: Dictionary, target: Dictionary) -> float:
 
 static func _position_score(
 	unit: Dictionary,
-	cell: Vector2i,
+	point: Vector2,
 	player_units: Array[Dictionary],
 	round_start: Array[Dictionary],
-	context: Dictionary
+	terrain: Array,
+	objective: Vector2
 ) -> float:
-	var objective: Vector2i = context["objective"]
-	var score := float(BattleRules.manhattan(cell, objective)) * WEIGHTS["objective_distance"]
-	if cell == objective:
+	var score: float = point.distance_to(objective) * WEIGHTS["objective_distance"]
+	var radius := GameConfig.OBJECTIVE_RADIUS
+	if point.distance_to(objective) <= radius:
 		score -= WEIGHTS["objective_hold"]
-	if unit["pos"] == objective and cell != objective:
+	if unit["pos"].distance_to(objective) <= radius and point.distance_to(objective) > radius:
 		score += WEIGHTS["objective_leave_penalty"]
-	var nearest_distance: int = int(context["board_size"]) * 2
+	var nearest_distance := 0.0
+	if not player_units.is_empty():
+		nearest_distance = INF
+		for player in player_units:
+			nearest_distance = minf(nearest_distance, point.distance_to(player["pos"]))
+	score += nearest_distance * WEIGHTS["enemy_distance"]
 	for player in player_units:
-		nearest_distance = mini(nearest_distance, BattleRules.manhattan(cell, player["pos"]))
-	score += float(nearest_distance) * WEIGHTS["enemy_distance"]
-	if cell != unit["pos"] and BattleRules.occupied(round_start, cell, unit["id"]):
+		var from_player: Vector2 = (point - player["pos"]).normalized()
+		if from_player.dot(Vector2.from_angle(player["facing"])) < -0.5:
+			score -= WEIGHTS["flank_bonus"]
+	if point.distance_to(unit["pos"]) > 0.01 and BattleUnitState.occupied(round_start, point, unit["id"]):
 		score += WEIGHTS["occupied_penalty"]
-	score += _threat_level(unit, cell, player_units, context)
+	score += _threat_level(unit, point, player_units, terrain)
 	return score
 
 
-static func _threat_level(unit: Dictionary, cell: Vector2i, player_units: Array[Dictionary], context: Dictionary) -> float:
+static func _threat_level(unit: Dictionary, point: Vector2, player_units: Array[Dictionary], terrain: Array) -> float:
 	var projected_unit := unit.duplicate(true)
-	projected_unit["pos"] = cell
+	projected_unit["pos"] = point
 	var score := 0.0
 	for player in player_units:
-		if BattleRules.can_attack_target(player, projected_unit, context["terrain"]):
+		if BattleRules.can_attack_target(player, projected_unit, terrain):
 			score += WEIGHTS["threat_attack"]
-		if BattleRules.can_charge_to(player, cell, context["terrain"], context["board_size"]):
+		if BattleRules.can_charge_to(player, point, terrain):
 			score += WEIGHTS["threat_charge"]
 	return score

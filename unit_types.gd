@@ -4,14 +4,15 @@ extends RefCounted
 # All per-unit-type data lives here. To add a unit type, add one entry to TYPES (see README "Extending").
 # Every key is optional; missing keys fall back to DEFAULTS. Units keep only their "kind" string,
 # so changing a number here changes every unit of that kind, including the AI's.
+# Distances are metres; damage and HP are whole points.
 #
 # Keys:
 #   label / short / glyph  - full name, log/inspector name, letter drawn on the unit token
-#   weight, hp             - collision weight (heavier wins a contested square) and starting HP
-#   move                   - squares per round (a March order covers half, keeping the facing)
-#   attack_range           - Manhattan squares; min_attack_range is the closest legal target
+#   weight, hp             - collision weight (momentum when shoving) and starting HP
+#   move                   - metres per round (a March order covers half, keeping the facing)
+#   attack_range           - maximum centre-to-centre reach; min_attack_range is the closest legal target
 #   damage                 - damage of a normal Attack
-#   reloads                - must spend a round reloading after it fires (and leaves smoke behind)
+#   reloads                - must spend rounds reloading after it fires (and leaves smoke behind)
 #   reload_rounds          - rounds it spends reloading after firing (only if reloads)
 #   penetration            - max units one shot hits along its line of fire (1 = normal attack)
 #   penetration_falloff    - damage lost by each unit hit after the first by a penetrating shot
@@ -19,7 +20,7 @@ extends RefCounted
 #   spikeable              - can be spiked; a spiked unit can no longer attack
 #   volley                 - fires a defensive volley at a charge hitting its front (needs reloads)
 #   volley_damage          - damage of that volley
-#   breaches_walls         - its shots can also destroy walls (see Terrain "hp")
+#   breaches_walls         - its shots can also damage walls (see Terrain "hp")
 #   charge_factor          - charge range as a fraction of move; 0 means the unit cannot charge
 #   charge_damage          - base damage of a charge impact (x1 front, x2 side, x3 rear)
 #   can_overrun            - may be ordered onto an occupied square (rides through/over units)
@@ -35,9 +36,9 @@ const DEFAULTS := {
 	"glyph": "?",
 	"weight": 1,
 	"hp": 4,
-	"move": 3,
-	"attack_range": 1,
-	"min_attack_range": 0,
+	"move": 30.0,
+	"attack_range": 12.0,
+	"min_attack_range": 0.0,
 	"damage": 2,
 	"reloads": false,
 	"reload_rounds": 1,
@@ -72,7 +73,7 @@ const TYPES := {
 		"label": "Musketeers",
 		"short": "Musk",
 		"glyph": "S",
-		"attack_range": 10,
+		"attack_range": 100.0,
 		"reloads": true,
 		"volley": true,
 		"actions": ["move", "half_move", "attack", "overwatch", "rotate_cw", "rotate_ccw", "hold"],
@@ -83,9 +84,9 @@ const TYPES := {
 		"short": "Cannon",
 		"glyph": "A",
 		"weight": 3,
-		"move": 0,
-		"attack_range": 20,
-		"min_attack_range": 3,
+		"move": 0.0,
+		"attack_range": 200.0,
+		"min_attack_range": 30.0,
 		"damage": 5,
 		"reloads": true,
 		"reload_rounds": 3,
@@ -100,9 +101,9 @@ const TYPES := {
 		"short": "Light gun",
 		"glyph": "L",
 		"weight": 2,
-		"move": 2,
-		"attack_range": 11,
-		"min_attack_range": 2,
+		"move": 20.0,
+		"attack_range": 110.0,
+		"min_attack_range": 20.0,
 		"damage": 2,
 		"reloads": true,
 		"breaches_walls": true,
@@ -114,7 +115,8 @@ const TYPES := {
 		"short": "Cav",
 		"glyph": "C",
 		"weight": 2,
-		"move": 8,
+		"move": 80.0,
+		"attack_range": 12.0,
 		"charge_factor": 0.75,
 		"can_overrun": true,
 		"counter_charge": true,
