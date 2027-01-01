@@ -782,7 +782,7 @@ func _unit_action_preview(unit: Dictionary) -> PackedStringArray:
 	lines.append("Turn: 90 CW / CCW%s" % (" / 180" if UnitTypes.has_action(unit, "rotate_180") else ""))
 	lines.append("Defend: %s" % ("available" if actions["can_defend"] else "unavailable"))
 	if BattleRules.needs_reload(unit):
-		lines.append("Fire: %s" % ("SPIKED - cannot fire" if BattleRules.is_spiked(unit) else "RELOADING - cannot fire this round" if BattleRules.is_reloading(unit) else "loaded; range %d-%d, %d damage%s" % [
+		lines.append("Fire: %s" % ("SPIKED - cannot fire" if BattleRules.is_spiked(unit) else "RELOADING - %d round(s) left, cannot fire" % BattleRules.reload_left(unit) if BattleRules.is_reloading(unit) else "loaded; range %d-%d, %d damage%s" % [
 			BattleRules.min_attack_range(unit), BattleRules.attack_range(unit), BattleRules.attack_damage(unit),
 			"; volleys at a front charge" if UnitTypes.stat(unit, "volley") else "",
 		]))

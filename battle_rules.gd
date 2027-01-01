@@ -67,6 +67,22 @@ static func is_reloading(unit: Dictionary) -> bool:
 	return BattleUnitStats.is_reloading(unit)
 
 
+static func reload_rounds(unit: Dictionary) -> int:
+	return BattleUnitStats.reload_rounds(unit)
+
+
+static func reload_left(unit: Dictionary) -> int:
+	return BattleUnitStats.reload_left(unit)
+
+
+static func penetration_hits(unit: Dictionary) -> int:
+	return BattleUnitStats.penetration_hits(unit)
+
+
+static func penetration_falloff(unit: Dictionary) -> int:
+	return BattleUnitStats.penetration_falloff(unit)
+
+
 static func is_spiked(unit: Dictionary) -> bool:
 	return BattleUnitStats.is_spiked(unit)
 

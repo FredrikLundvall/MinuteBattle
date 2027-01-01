@@ -199,9 +199,13 @@ func _resolve(
 		])
 
 	var damage_by_target: Dictionary = overrun_damage_by_target.duplicate()
-	# Reload state: everyone reloads for one round; volleys spent during charges also need a reload.
+	# Reload state: a fired weapon stays blocked for its reload_rounds; a volley this round starts a reload.
 	for unit in _units:
-		unit["reloading"] = _volley_shooters.has(unit["id"])
+		if _volley_shooters.has(unit["id"]):
+			unit["reload_left"] = BattleRules.reload_rounds(unit)
+		else:
+			unit["reload_left"] = maxi(int(unit.get("reload_left", 0)) - 1, 0)
+		unit["reloading"] = int(unit["reload_left"]) > 0
 	for attacker in round_start:
 		var order := BattleRules.order_for(attacker, blue_orders, enemy_orders)
 		if order.kind != BattleOrder.Kind.ATTACK:
@@ -251,10 +255,13 @@ func _resolve(
 			])
 			continue
 		if BattleRules.needs_reload(attacker):
-			BattleRules.unit_by_id(_units, attacker["id"])["reloading"] = true
+			var shooter := BattleRules.unit_by_id(_units, attacker["id"])
+			shooter["reload_left"] = BattleRules.reload_rounds(attacker)
+			shooter["reloading"] = true
 			_add_firing_smoke(current_attacker["pos"], target_position)
 		var hit_target := resolved_target
-		var intercepting_unit := BattleRules.first_unit_on_attack_line(
+		var penetrates := BattleRules.penetration_hits(attacker) > 1
+		var intercepting_unit: Dictionary = {} if penetrates else BattleRules.first_unit_on_attack_line(
 			_units, attacker_position, target_position, attacker["id"], target_id, overrun_damage_by_target
 		)
 		if not intercepting_unit.is_empty():
@@ -307,6 +314,11 @@ func _resolve(
 			damage_sources_by_target, hit_target_id,
 			"Attack from %s" % BattleRules.unit_name(attacker["id"], round_start), damage
 		)
+		if penetrates:
+			_apply_penetrating_hits(
+				attacker, target_id, round_start, blue_orders, enemy_orders,
+				base_damage, damage_by_target, damage_sources_by_target, log_lines
+			)
 
 	var eliminated: Array[String] = []
 	var pool_loss := {"player": 0, "enemy": 0}
@@ -715,6 +727,68 @@ func _add_firing_smoke(shooter_cell: Vector2i, target_cell: Vector2i) -> void:
 	var line_of_fire := BattleRules.line_of_fire_cells(shooter_cell, target_cell)
 	for index in range(mini(FIRING_SMOKE_SQUARES, line_of_fire.size())):
 		_smoke_cells.append(line_of_fire[index])
+
+
+# A penetrating shot keeps travelling past its primary target, hitting any other units on the line
+# of fire within range and sight, up to its penetration limit. Each hit after the primary one does
+# less damage (penetration_falloff per hit) and can still be reduced by Defend.
+func _apply_penetrating_hits(
+	attacker: Dictionary,
+	primary_id: String,
+	round_start: Array[Dictionary],
+	blue_orders: Dictionary,
+	enemy_orders: Dictionary,
+	base_damage: int,
+	damage_by_target: Dictionary,
+	damage_sources_by_target: Dictionary,
+	log_lines: Array[String]
+) -> void:
+	var origin: Vector2i = attacker["pos"]
+	var ray := Vector2(BattleRules.unit_by_id(_units, primary_id)["pos"] - origin).normalized()
+	var candidates: Array = []
+	for unit in _units:
+		if unit["id"] == primary_id:
+			continue
+		var offset := Vector2(unit["pos"] - origin)
+		var along := offset.dot(ray)
+		if along <= 0.0 or absf(offset.x * ray.y - offset.y * ray.x) > 0.5:
+			continue
+		candidates.append({"unit": unit, "along": along})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["along"] < b["along"])
+	var extra_hits := BattleRules.penetration_hits(attacker) - 1
+	var hits := 0
+	for candidate in candidates:
+		if hits >= extra_hits:
+			break
+		var unit: Dictionary = candidate["unit"]
+		var cell: Vector2i = unit["pos"]
+		if BattleRules.projected_hp(unit, damage_by_target) <= 0:
+			continue
+		if not BattleRules.in_attack_range(attacker, origin, cell):
+			continue
+		if not BattleRules.has_line_of_sight(origin, cell, _terrain):
+			continue
+		if not BattleRules.is_in_field_of_fire(origin, cell, attacker["facing"]):
+			continue
+		hits += 1
+		var unit_id: String = unit["id"]
+		var order := BattleRules.order_for(unit, blue_orders, enemy_orders)
+		var defended: bool = order.kind == BattleOrder.Kind.DEFEND and BattleRules.can_defend(unit)
+		var damage := maxi(0, base_damage - BattleRules.penetration_falloff(attacker) * hits)
+		if defended:
+			damage = maxi(0, damage - GameConfig.DEFEND_REDUCTION)
+		log_lines.append("%s's shot penetrates to %s at %s: %d dmg%s." % [
+			BattleRules.unit_name(attacker["id"], round_start),
+			BattleRules.unit_name(unit_id, round_start),
+			_cell_name(cell),
+			damage,
+			" (Defend)" if defended else "",
+		])
+		damage_by_target[unit_id] = int(damage_by_target.get(unit_id, 0)) + damage
+		_add_damage_source(
+			damage_sources_by_target, unit_id,
+			"Penetrating shot from %s" % BattleRules.unit_name(attacker["id"], round_start), damage
+		)
 
 
 func _update_smoke() -> void:

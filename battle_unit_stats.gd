@@ -28,6 +28,23 @@ static func is_reloading(unit: Dictionary) -> bool:
 	return bool(unit.get("reloading", false))
 
 
+static func reload_rounds(unit: Dictionary) -> int:
+	return int(UnitTypes.stat(unit, "reload_rounds"))
+
+
+# Rounds still to pass before the unit can fire again (0 when ready).
+static func reload_left(unit: Dictionary) -> int:
+	return int(unit.get("reload_left", 0))
+
+
+static func penetration_hits(unit: Dictionary) -> int:
+	return int(UnitTypes.stat(unit, "penetration"))
+
+
+static func penetration_falloff(unit: Dictionary) -> int:
+	return int(UnitTypes.stat(unit, "penetration_falloff"))
+
+
 static func is_spiked(unit: Dictionary) -> bool:
 	return bool(unit.get("spiked", false))
 

@@ -144,7 +144,7 @@ func _draw_board(font: Font) -> void:
 			_game.draw_arc(center, 29.0, 0.0, TAU, 36, Color(1.0, 0.89, 0.38), 3.0)
 		var initial := _kind_initial(unit)
 		_text(font, center + Vector2(-6, 6), initial, 18, Color(0.08, 0.10, 0.12))
-		_text(font, center + Vector2(-17, 38), "%d/%d%s%s" % [unit["hp"], UnitTypes.stat(unit, "hp"), " R" if BattleRules.is_reloading(unit) else "", " N" if BattleRules.is_spiked(unit) else ""], 12, INK)
+		_text(font, center + Vector2(-17, 38), "%d/%d%s%s" % [unit["hp"], UnitTypes.stat(unit, "hp"), " R%d" % BattleRules.reload_left(unit) if BattleRules.is_reloading(unit) else "", " N" if BattleRules.is_spiked(unit) else ""], 12, INK)
 		_draw_morale_bar(center + Vector2(-20, 42), unit)
 		if routing:
 			_text(font, center + Vector2(-20, -30), "ROUT %d" % int(unit["routing"]), 11, Color(1.0, 0.86, 0.4))
@@ -582,7 +582,7 @@ func _draw_rules_overlay(font: Font) -> void:
 	_text(font, Vector2(126, 476), "DAMAGE AND PLANNING", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 502), "Attacks deal 2; Pikemen Defend (hedge) reduces it by 1. Damage sources are grouped by unit in the log.", 15, INK)
 	_text(font, Vector2(126, 525), "Undo restores the previous planning state; Replan clears all blue orders. Neither rewinds a resolved round.", 15, INK)
-	_text(font, Vector2(126, 548), "Artillery reloads a round after firing and leaves smoke (blocks sight 2 rounds). Cavalry hitting an adjacent cannon spikes it (N).", 15, INK)
+	_text(font, Vector2(126, 548), "Cannon reloads 3 rounds after firing, and its shots penetrate up to 3 units. Artillery leaves smoke (blocks sight 2 rounds). Cavalry hitting an adjacent cannon spikes it (N).", 15, INK)
 	_text(font, Vector2(126, 562), "MORALE, FOG AND COMMAND", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 588), "Units lose 10 morale per HP lost (20 side / 40 rear charge hit), recover 10 when unhurt. At 0 they rout.", 15, INK)
 	_text(font, Vector2(126, 611), "Routed units flee home for 2 rounds, ignore orders, die if hit, rally at 30; nearby friends lose 15 morale.", 15, INK)

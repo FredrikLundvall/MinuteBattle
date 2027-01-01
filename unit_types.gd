@@ -12,6 +12,9 @@ extends RefCounted
 #   attack_range           - Manhattan squares; min_attack_range is the closest legal target
 #   damage                 - damage of a normal Attack
 #   reloads                - must spend a round reloading after it fires (and leaves smoke behind)
+#   reload_rounds          - rounds it spends reloading after firing (only if reloads)
+#   penetration            - max units one shot hits along its line of fire (1 = normal attack)
+#   penetration_falloff    - damage lost by each unit hit after the first by a penetrating shot
 #   spikes                 - an attack that lands on an adjacent "spikeable" unit spikes it
 #   spikeable              - can be spiked; a spiked unit can no longer attack
 #   volley                 - fires a defensive volley at a charge hitting its front (needs reloads)
@@ -36,6 +39,9 @@ const DEFAULTS := {
 	"min_attack_range": 0,
 	"damage": 2,
 	"reloads": false,
+	"reload_rounds": 1,
+	"penetration": 1,
+	"penetration_falloff": 1,
 	"spikes": false,
 	"spikeable": false,
 	"volley": false,
@@ -77,8 +83,11 @@ const TYPES := {
 		"move": 0,
 		"attack_range": 20,
 		"min_attack_range": 3,
-		"damage": 3,
+		"damage": 5,
 		"reloads": true,
+		"reload_rounds": 3,
+		"penetration": 3,
+		"penetration_falloff": 1,
 		"spikeable": true,
 		"actions": ["attack", "rotate_cw", "rotate_ccw"],
 	},

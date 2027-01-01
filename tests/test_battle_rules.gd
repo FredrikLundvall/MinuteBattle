@@ -201,8 +201,41 @@ func _test_cannon() -> void:
 	for unit in game.units:
 		snapshot.append(unit.duplicate(true))
 	_resolve_with(game, snapshot, {"blue_can": Order.attack("red_mid")}, {})
-	_assert_equal(game._unit_by_id("red_mid")["hp"], 1, "cannon shot deals 3")
+	_assert_true(game._unit_by_id("red_mid").is_empty(), "cannon shot deals 5 and destroys a 4 HP target")
 	_assert_true(Rules.is_reloading(game._unit_by_id("blue_can")), "cannons reload after firing")
+	game.free()
+
+	game = MainScript.new()
+	var sturdy := _unit("red_far", "enemy", "Pikemen", Vector2i(21, 4), Vector2i(-1, 0))
+	sturdy["hp"] = 30
+	var live_reload: Array[Dictionary] = [cannon.duplicate(true), sturdy]
+	game.units = live_reload
+	for round_index in range(5):
+		snapshot.clear()
+		for unit in game.units:
+			snapshot.append(unit.duplicate(true))
+		_resolve_with(game, snapshot, {"blue_can": Order.attack("red_far")}, {})
+	_assert_equal(game._unit_by_id("red_far")["hp"], 20, "cannon fires in round 1 and again after a 3-round reload")
+	game.free()
+
+	game = MainScript.new()
+	var line_cannon := _unit("blue_can", "player", "Cannon", Vector2i(1, 4), Vector2i(1, 0))
+	var first_in_line := _unit("red_mid", "enemy", "Pikemen", Vector2i(5, 4), Vector2i(-1, 0))
+	var second_in_line := _unit("red_second", "enemy", "Pikemen", Vector2i(9, 4), Vector2i(-1, 0))
+	var third_in_line := _unit("red_third", "enemy", "Pikemen", Vector2i(13, 4), Vector2i(-1, 0))
+	var fourth_in_line := _unit("red_fourth", "enemy", "Pikemen", Vector2i(17, 4), Vector2i(-1, 0))
+	for target in [first_in_line, second_in_line, third_in_line, fourth_in_line]:
+		target["hp"] = 30
+	var live_line: Array[Dictionary] = [line_cannon, first_in_line, second_in_line, third_in_line, fourth_in_line]
+	game.units = live_line
+	snapshot.clear()
+	for unit in game.units:
+		snapshot.append(unit.duplicate(true))
+	_resolve_with(game, snapshot, {"blue_can": Order.attack("red_mid")}, {})
+	_assert_equal(game._unit_by_id("red_mid")["hp"], 25, "penetrating shot deals full damage to the primary target")
+	_assert_equal(game._unit_by_id("red_second")["hp"], 26, "penetrating shot deals 1 less damage to the next unit")
+	_assert_equal(game._unit_by_id("red_third")["hp"], 27, "penetrating shot deals 2 less damage to the third unit")
+	_assert_equal(game._unit_by_id("red_fourth")["hp"], 30, "penetrating shot stops after three hits")
 	game.free()
 
 
