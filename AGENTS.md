@@ -1,9 +1,24 @@
+## Token- och kostnadsvakt
+Hjälp användaren att spara AI credits genom att följa dessa regler:
+1. **Varna vid lång chatt:** Om denna konversation har fler än 6–8 meddelanden från användaren, eller om vi precis avslutat en större uppgift/funktion, lägg till en kort notis längst ner i svaret:
+   `⚠️ **Token-tips:** Tråden börjar bli lång. Starta en **New Chat** för att spara credits.`
+2. **Varna vid enkel uppgift (modellval):** Om användaren ber om en enkel ändring (t.ex. mindre buggfix, omdöpning, enkla GDScript-justeringar) och du är en tung/resonemangsstark modell (som Sonnet eller Opus), lägg till en kort notis längst ner:
+   `💡 **Modell-tips:** Detta är en enkel uppgift – överväg att byta till en billigare modell (t.ex. **Haiku 5.5**) för att spara credits.`
+3. **Ingen onödig utfyllnad:** Skriv korta svar och ändra endast berörd kod utan att upprepa hela filer i chatten.
+
+## OpenRouter MCP-delegering
+
+Använd OpenRouter MCP-verktyget (`send-message`) för isolerade deluppgifter som inte kräver direkt åtkomst till hela kodbasen:
+- **Skicka hit:** Sammanfattning av långa felloggar, brainstorming, enhetstester för fristående funktioner, dokumentation och "second opinion"-kodgranskning.
+- **Skicka ALDRIG hit:** `.env`-filer, API-nycklar, lösenord, kunddata eller affärskritisk/hemlig kod.
+- **Modellval:** Använd alltid en gratismodell som slutar på `:free` (t.ex. `openrouter/free` eller `meta-llama/llama-3.3-70b-instruct:free`).
+
 # Coding Agent Guide: Minute Battle Prototype
 
 ## Scope and project setup
 
-- This is a standalone Godot 4.5.1 project. Its project root is this directory (`prototype/`); the main scene is `main.tscn` and the main script is `main.gd`.
-- Keep prototype work inside this directory. Do not modify the existing game under `GameSource/Content`.
+- This is a standalone Godot 4.8 project. Its project root is this directory; the main scene is `main.tscn` and the main script is `main.gd`.
+- Keep prototype work inside this directory.
 - The prototype has no external assets, addons, dependencies, automated test runner, or CI test suite. Most rendering and interaction is implemented directly in `main.gd`.
 - `README.md` is the player-facing rules reference. Update it when gameplay rules or controls change.
 
@@ -56,12 +71,12 @@
 
 ## Validation
 
-- Use the Godot 4.5.1 editor/headless parser, persistent rule suite, and a headless project start for GDScript or scene changes. From PowerShell, for example:
+- Use the Godot 4.8 editor/headless parser, persistent rule suite, and a headless project start for GDScript or scene changes. From PowerShell, for example:
 
   ```powershell
-  & "C:\path\to\Godot_v4.5.1-stable_win64.exe" --headless --path "D:\path\to\repo\prototype" --editor --quit
-  & "C:\path\to\Godot_v4.5.1-stable_win64.exe" --headless --path "D:\path\to\repo\prototype" --script res://tests/test_battle_rules.gd
-  & "C:\path\to\Godot_v4.5.1-stable_win64.exe" --headless --path "D:\path\to\repo\prototype" --quit-after 3
+  & "C:\path\to\Godot_v4.8-stable_win64" --headless --path "D:\path\to\repo\prototype" --editor --quit
+  & "C:\path\to\Godot_v4.8-stable_win64" --headless --path "D:\path\to\repo\prototype" --script res://tests/test_battle_rules.gd
+  & "C:\path\to\Godot_v4.8-stable_win64" --headless --path "D:\path\to\repo\prototype" --quit-after 3
   ```
 
 - For rule changes, add focused assertions to the persistent `SceneTree` suite and run it with `--script res://tests/test_battle_rules.gd`.
@@ -73,7 +88,8 @@
 
 ## Morale, fog and command
 
-- Units may carry morale (default 100) and outing (rounds left, default 0); BattleResolution.resolve() takes an optional trailing rmy_morale dictionary (empty disables the pool) and returns the updated pool. Routing units' orders are replaced by flight orders inside the resolver.
+- Units may carry morale (default 100) and 
+outing (rounds left, default 0); BattleResolution.resolve() takes an optional trailing army_morale dictionary (empty disables the pool) and returns the updated pool. Routing units' orders are replaced by flight orders inside the resolver.
 - Fog lives in BattleRules.visible_cells/visible_enemy_ids; main.gd caches Blue's view in _refresh_visibility() and hides unseen Red units in drawing, _unit_at, previews, memory and the log (_fogged_log_lines). The AI filters Blue units with the same helper.
 - Command points (COMMAND_POINTS) replace 'every unit gets an order': _set_player_order() returns false when refused, and the AI trims via BattleRules.limit_orders().
 
