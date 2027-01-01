@@ -2,7 +2,7 @@
 
 A self-contained, turn-based strategy prototype made with Godot 4.8. The game is a simultaneous-order battle on a 30x30 grid: Blue is controlled by the player and Red by a single-player AI.
 
-Open `prototype/` as a Godot project and run `main.tscn` (or press F6/F5). The game uses drawn placeholder graphics and has no external assets or dependencies.
+Open the repository root as a Godot project and run `main.tscn` (or press F6/F5). The game uses drawn placeholder graphics and has no external assets or dependencies.
 
 ## Round flow
 
@@ -91,10 +91,10 @@ The main scene script coordinates the battle and presentation; `battle_rules.gd`
 - **Simultaneous resolution and combat:** `battle_resolution.gd`. `BattleResolution.resolve()` sequences movement/collision, rotations, attacks, damage application, and objective scoring; its charge routine advances cavalry through blockers.
 - **Drawing and interaction:** `_draw_board()`, `_draw_panel()`, `_draw_unit_inspector()`, and `_gui_input()`.
 
-Run the dependency-free rule tests with Godot 4.5.1:
+Run the dependency-free rule tests with Godot 4.8:
 
 ```powershell
-& "C:\path\to\Godot_v4.8-stable_win64" --headless --path "D:\path\to\repo\prototype" --script res://tests/test_battle_rules.gd
+& "C:\path\to\Godot_v4.8-stable_win64.exe" --headless --path "D:\path\to\repo" --script res://tests/test_battle_rules.gd
 ```
 
 They cover shared action candidates, wall/path legality, attack interception and simultaneous damage, cavalry overrun, and Red's independence from Blue's submitted orders. The `project.godot` and `main.tscn` files provide the standalone Godot project setup; no external test framework is required.
