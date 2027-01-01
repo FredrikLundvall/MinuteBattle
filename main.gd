@@ -49,6 +49,8 @@ var show_rules := false
 var random := RandomNumberGenerator.new()
 var army_morale: Dictionary = {"player": ARMY_MORALE, "enemy": ARMY_MORALE}
 var visible_enemy_ids: Dictionary = {}
+# Blue's cached fog overlay (see BattleVisibility.fog_texture), rebuilt in _refresh_visibility().
+var fog_texture: ImageTexture = null
 # Deployment phase before round 1: Blue drags units inside its zone; Red units stay hidden.
 var deploying := false
 var drag_unit_id := ""
@@ -58,6 +60,7 @@ var _renderer: BattleRenderer
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_renderer = BattleRenderer.new(self)
 	_start_battle()
 
@@ -127,6 +130,7 @@ func _drop_deployed_unit(unit_id: String, point: Vector2) -> void:
 
 func _refresh_visibility() -> void:
 	visible_enemy_ids = BattleVisibility.visible_enemy_ids(units, "player", terrain)
+	fog_texture = BattleVisibility.fog_texture(units, "player", terrain)
 
 
 func _is_unit_hidden(unit: Dictionary) -> bool:

@@ -30,6 +30,8 @@ const WALL_HOLE_RADIUS := 6.0
 # Each side may give orders to this many units per round (the rest hold position).
 const COMMAND_POINTS := 4
 const VISION_RANGE := 190.0
+# Side length of the square cells used to draw the fog of war.
+const FOG_CELL_SIZE := 5.0
 
 # A round lasts ROUND_SECONDS and is simulated as SUBSTEPS fixed steps.
 const ROUND_SECONDS := 15.0

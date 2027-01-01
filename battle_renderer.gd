@@ -85,6 +85,7 @@ func _draw_board(font: Font) -> void:
 	_draw_reach(hovered, 0.5)
 	_draw_reach(selected, 1.0)
 	_draw_terrain(font)
+	_draw_fog()
 	_draw_order_markers(font)
 
 	for unit in _game.units:
@@ -99,6 +100,12 @@ func _draw_board(font: Font) -> void:
 			_text(font, _game.drag_mouse + Vector2(-6, 6), _kind_initial(dragged), 18, Color(0.08, 0.10, 0.12))
 	_draw_unit_inspector(font)
 	_game.draw_rect(board, PANEL_EDGE, false, 2.0)
+
+
+func _draw_fog() -> void:
+	if _game.game_over or _game.fog_texture == null:
+		return
+	_game.draw_texture_rect(_game.fog_texture, BattleLayout.board_rect(), false)
 
 
 func _zone_rect(team: String) -> Rect2:
