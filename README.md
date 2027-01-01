@@ -39,7 +39,7 @@ Each side starts with Pikemen (P), a Light Gun (L), Musketeers (S), a heavy Cann
 
 - **Reload:** a Musketeers unit that fires cannot fire again the next round (marked `R` under its HP; it may still move or turn). A reloading Attack order does nothing.
 - **Defensive volley:** a loaded Musketeers unit not ordered to attack automatically fires at a cavalry unit charging into its front, dealing 2 damage to the charger before charge damage applies, and must then reload. Side and rear charges get no volley.
-- **Smoke:** every shot and defensive volley leaves smoke on the shooter's square. Smoke blocks line of sight for two rounds (drawn `%`, then `·` as it thins) but does not block movement or charges.
+- **Smoke:** every shot and defensive volley leaves smoke on the three squares nearest the shooter along the line of fire, never on the shooter's own square. Smoke blocks line of sight for two rounds (drawn `%`, then `·` as it thins) but does not block movement or charges.
 - **Spiking:** a cavalry attack that lands on an adjacent cannon spikes it at the end of the round (marked `N` under its HP). A spiked cannon cannot fire for the rest of the battle, but it can still turn.
 
 Both kinds may rotate 90° clockwise or counterclockwise. Rotation uses the unit's order for the round and does not move it. Cavalry may instead rotate 180°. A curved arrow previews a planned turn; the unit's facing arrow shows the resulting direction.

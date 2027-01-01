@@ -359,6 +359,21 @@ static func has_line_of_sight(
 	return true
 
 
+# Cells crossed by the line of fire from origin to destination, in order, excluding origin.
+# Samples the same line as has_line_of_sight().
+static func line_of_fire_cells(origin: Vector2i, destination: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var start := Vector2(origin) + Vector2(0.5, 0.5)
+	var end := Vector2(destination) + Vector2(0.5, 0.5)
+	var steps := 64
+	for i in range(1, steps + 1):
+		var point := start.lerp(end, float(i) / steps)
+		var cell := Vector2i(floori(point.x), floori(point.y))
+		if cell != origin and not cells.has(cell):
+			cells.append(cell)
+	return cells
+
+
 static func can_attack_target(
 	attacker: Dictionary,
 	target: Dictionary,

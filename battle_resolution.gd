@@ -33,6 +33,8 @@ var _volley_shooters: Dictionary = {}
 var _charge_morale_hits: Dictionary = {}
 # Cells where a shot or volley left smoke this round, and units that a landed spike-attack hit.
 var _smoke_cells: Array[Vector2i] = []
+# Squares along the line of fire, starting next to the shooter, that a shot also fills with smoke.
+const FIRING_SMOKE_SQUARES := 3
 var _spike_targets: Dictionary = {}
 
 
@@ -249,7 +251,7 @@ func _resolve(
 			continue
 		if BattleRules.needs_reload(attacker):
 			BattleRules.unit_by_id(_units, attacker["id"])["reloading"] = true
-			_smoke_cells.append(current_attacker["pos"])
+			_add_firing_smoke(current_attacker["pos"], target_position)
 		var hit_target := resolved_target
 		var intercepting_unit := BattleRules.first_unit_on_attack_line(
 			_units, attacker_position, target_position, attacker["id"], target_id, overrun_damage_by_target
@@ -588,7 +590,7 @@ func _resolve_cavalry_charges(
 					and not _volley_shooters.has(blocker["id"])
 				):
 					_volley_shooters[blocker["id"]] = true
-					_smoke_cells.append(blocker["pos"])
+					_add_firing_smoke(blocker["pos"], cell)
 					overrun_damage_by_target[unit_id] = int(overrun_damage_by_target.get(unit_id, 0)) + int(UnitTypes.stat(blocker, "volley_damage"))
 					_add_damage_source(damage_sources_by_target, unit_id, "Musket volley", int(UnitTypes.stat(blocker, "volley_damage")))
 					log_lines.append("%s fires a defensive volley at the charging %s: %d damage; it must reload." % [
@@ -706,6 +708,12 @@ func _resolve_cavalry_charges(
 			actual_moves[attempt["unit_id"]] = attempt["cell"]
 
 	return actual_moves
+
+
+func _add_firing_smoke(shooter_cell: Vector2i, target_cell: Vector2i) -> void:
+	var line_of_fire := BattleRules.line_of_fire_cells(shooter_cell, target_cell)
+	for index in range(mini(FIRING_SMOKE_SQUARES, line_of_fire.size())):
+		_smoke_cells.append(line_of_fire[index])
 
 
 func _update_smoke() -> void:

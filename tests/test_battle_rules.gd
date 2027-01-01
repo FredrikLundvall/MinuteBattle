@@ -364,14 +364,17 @@ func _test_artillery_spiking_smoke_and_mobility() -> void:
 	var target := _unit("red_pike", "enemy", "Pikemen", Vector2i(6, 4), Vector2i(-1, 0))
 	var fired: Dictionary = Resolution.resolve([musket, target], {"blue_musk": Order.attack("red_pike")}, {}, no_walls, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
 	var smoke_terrain: Dictionary = fired["terrain"]
-	_assert_equal(smoke_terrain.get(Vector2i(1, 4)), "smoke", "firing leaves smoke on the shooter's square")
+	_assert_false(smoke_terrain.has(Vector2i(1, 4)), "smoke is not placed on the firing unit's square")
+	_assert_equal(smoke_terrain.get(Vector2i(2, 4)), "smoke", "smoke fills the first square of the line of fire")
+	_assert_equal(smoke_terrain.get(Vector2i(4, 4)), "smoke", "smoke fills the third square of the line of fire")
+	_assert_false(smoke_terrain.has(Vector2i(5, 4)), "smoke stops after three squares of the line of fire")
 	_assert_false(Rules.has_line_of_sight(Vector2i(0, 4), Vector2i(5, 4), smoke_terrain), "smoke blocks line of sight")
 	var quiet_units: Array[Dictionary] = fired["units"]
 	var aged: Dictionary = Resolution.resolve(quiet_units, {}, {}, smoke_terrain, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
-	_assert_equal(aged["terrain"].get(Vector2i(1, 4)), "smoke_fading", "smoke thins after one round")
+	_assert_equal(aged["terrain"].get(Vector2i(2, 4)), "smoke_fading", "smoke thins after one round")
 	var thinned_units: Array[Dictionary] = aged["units"]
 	var cleared: Dictionary = Resolution.resolve(thinned_units, {}, {}, aged["terrain"], 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
-	_assert_false(cleared["terrain"].has(Vector2i(1, 4)), "smoke clears after two rounds")
+	_assert_false(cleared["terrain"].has(Vector2i(2, 4)), "smoke clears after two rounds")
 
 
 func _order_signatures(orders: Dictionary) -> Dictionary:
