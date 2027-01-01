@@ -112,6 +112,11 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 			result[enemy["id"]] = BattleOrder.attack(best_target["id"])
 			continue
 
+		var wall_cell := _best_wall_target(enemy, player_units, round_start, terrain, board_size, rng)
+		if wall_cell != Vector2i(-1, -1):
+			result[enemy["id"]] = BattleOrder.attack_cell(wall_cell)
+			continue
+
 		if not in_range_targets.is_empty():
 			var target: Dictionary = in_range_targets[rng.randi_range(0, in_range_targets.size() - 1)]
 			result[enemy["id"]] = rotation_toward(enemy, target["pos"], rng)
@@ -150,6 +155,34 @@ static func command_cap(round_start: Array[Dictionary], command_points: int) -> 
 		if unit["team"] == "enemy" and not BattleRules.is_routing(unit):
 			ready += 1
 	return mini(command_points, ready)
+
+
+
+# A breaching unit with no unit target shoots the wall nearest a visible Blue unit, if one is in its firing arc.
+# Returns (-1, -1) when there is no such wall.
+static func _best_wall_target(
+	enemy: Dictionary,
+	player_units: Array[Dictionary],
+	round_start: Array[Dictionary],
+	terrain: Dictionary,
+	board_size: int,
+	rng: RandomNumberGenerator
+) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var best_score := -INF
+	for key in terrain.keys():
+		var cell: Vector2i = key
+		if not BattleRules.can_fire_at_cell(enemy, cell, round_start, terrain, board_size):
+			continue
+		var nearest := 0
+		for player in player_units:
+			var distance := BattleRules.manhattan(cell, player["pos"])
+			nearest = distance if nearest == 0 else mini(nearest, distance)
+		var score := -float(nearest) + rng.randf_range(0.0, 0.5)
+		if score > best_score:
+			best_score = score
+			best = cell
+	return best
 
 
 static func rotation_toward(unit: Dictionary, target_pos: Vector2i, rng: RandomNumberGenerator) -> BattleOrder:

@@ -34,6 +34,18 @@ static func attack(unit_id: String) -> BattleOrder:
 	return order
 
 
+## Fires at a square (no unit targeted). Walls on the square can be breached by breaches_walls units.
+static func attack_cell(cell: Vector2i) -> BattleOrder:
+	var order := BattleOrder.new()
+	order.kind = Kind.ATTACK
+	order.target = cell
+	return order
+
+
+func is_ground_attack() -> bool:
+	return kind == Kind.ATTACK and target_id.is_empty()
+
+
 static func charge_to(cell: Vector2i) -> BattleOrder:
 	var order := BattleOrder.new()
 	order.kind = Kind.CHARGE

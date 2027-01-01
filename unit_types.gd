@@ -19,6 +19,7 @@ extends RefCounted
 #   spikeable              - can be spiked; a spiked unit can no longer attack
 #   volley                 - fires a defensive volley at a charge hitting its front (needs reloads)
 #   volley_damage          - damage of that volley
+#   breaches_walls         - its shots can also destroy walls (see Terrain "hp")
 #   charge_factor          - charge range as a fraction of move; 0 means the unit cannot charge
 #   charge_damage          - base damage of a charge impact (x1 front, x2 side, x3 rear)
 #   can_overrun            - may be ordered onto an occupied square (rides through/over units)
@@ -46,6 +47,7 @@ const DEFAULTS := {
 	"spikeable": false,
 	"volley": false,
 	"volley_damage": 2,
+	"breaches_walls": false,
 	"charge_factor": 0.0,
 	"charge_damage": 2,
 	"can_overrun": false,
@@ -88,6 +90,7 @@ const TYPES := {
 		"reload_rounds": 3,
 		"penetration": 3,
 		"penetration_falloff": 1,
+		"breaches_walls": true,
 		"spikeable": true,
 		"actions": ["attack", "rotate_cw", "rotate_ccw"],
 	},
@@ -101,6 +104,7 @@ const TYPES := {
 		"min_attack_range": 2,
 		"damage": 2,
 		"reloads": true,
+		"breaches_walls": true,
 		"spikeable": true,
 		"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw", "rotate_180"],
 	},

@@ -227,6 +227,16 @@ static func can_attack_target(attacker: Dictionary, target: Dictionary, terrain:
 	return BattleActions.can_attack_target(attacker, target, terrain)
 
 
+static func can_fire_at_cell(
+	attacker: Dictionary,
+	cell: Vector2i,
+	units: Array[Dictionary],
+	terrain: Dictionary,
+	board_size: int
+) -> bool:
+	return BattleActions.can_fire_at_cell(attacker, cell, units, terrain, board_size)
+
+
 static func enumerate_unit_actions(
 	unit: Dictionary,
 	units: Array[Dictionary],

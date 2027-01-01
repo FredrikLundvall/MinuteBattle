@@ -23,7 +23,7 @@ const ACTIONS := {
 	},
 	"attack": {
 		"label": "Attack", "order": BattleOrder.Kind.ATTACK, "targeting": "unit",
-		"hint": "Attack targets within range and the facing arc (45 degrees either side) are highlighted.",
+		"hint": "Attack targets within range and the facing arc (45 degrees either side) are highlighted. Ranged units can also fire at an empty square in that arc, and the shot carries on along its line; cannons and light guns can breach walls.",
 	},
 	"charge": {
 		"label": "Charge", "order": BattleOrder.Kind.CHARGE, "targeting": "cell",
@@ -91,5 +91,9 @@ static func unavailable_reason(
 			for target in units:
 				if target["team"] != unit["team"] and can_target.call(unit, target):
 					return ""
-			return "No visible enemy in range and firing arc."
+			for y in range(board_size):
+				for x in range(board_size):
+					if BattleRules.can_fire_at_cell(unit, Vector2i(x, y), units, terrain, board_size):
+						return ""
+			return "No visible enemy or empty square in range and firing arc."
 	return ""

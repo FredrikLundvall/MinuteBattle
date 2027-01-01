@@ -80,6 +80,32 @@ static func can_attack_target(
 	)
 
 
+static func can_fire_at_cell(
+	attacker: Dictionary,
+	cell: Vector2i,
+	units: Array[Dictionary],
+	terrain: Dictionary,
+	board_size: int
+) -> bool:
+	# Only ranged units fire at squares; a square must be empty ground, or a breakable wall for breaches_walls units.
+	if BattleUnitStats.attack_range(attacker) <= 1 or not BattleGeometry.is_inside_board(cell, board_size):
+		return false
+	if BattleUnitStats.is_reloading(attacker) or BattleUnitStats.is_spiked(attacker):
+		return false
+	if not BattleUnitState.unit_at(units, cell).is_empty():
+		return false
+	if not BattleUnitStats.in_attack_range(attacker, attacker["pos"], cell):
+		return false
+	if not BattleGeometry.is_in_field_of_fire(attacker["pos"], cell, attacker["facing"]):
+		return false
+	if not BattleGeometry.has_line_of_sight(attacker["pos"], cell, terrain):
+		return false
+	var terrain_id := Terrain.type_at(terrain, cell)
+	if terrain_id.is_empty():
+		return true
+	return Terrain.max_hp(terrain_id) > 0 and UnitTypes.stat(attacker, "breaches_walls")
+
+
 static func enumerate_unit_actions(
 	unit: Dictionary,
 	units: Array[Dictionary],

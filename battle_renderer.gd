@@ -186,6 +186,8 @@ func _draw_terrain(font: Font) -> void:
 		_game.draw_rect(tile_rect, definition["color"])
 		_game.draw_rect(tile_rect, definition["edge"], false, 2.0)
 		_text(font, cell_rect.position + Vector2(22, 36), str(definition["glyph"]), 14, Color(0.91, 0.91, 0.87))
+		if Terrain.max_hp(_game.terrain[cell]) > 0:
+			_text(font, cell_rect.position + Vector2(5, 52), "%d HP" % int(_game.wall_hp.get(cell, definition["hp"])), 11, INK)
 
 
 func _cell_is_in_field_of_fire(unit: Dictionary, cell: Vector2i) -> bool:
@@ -359,7 +361,7 @@ func _draw_attack_markers(font: Font) -> void:
 			var order := BattleRules.get_order(_game.locked_enemy_orders, attacker_id)
 			if order.kind != BattleOrder.Kind.ATTACK:
 				continue
-			var target := _game._unit_by_id(order.target_id)
+			var target := _attack_destination(order)
 			var attacker := _game._unit_by_id(attacker_id)
 			if not target.is_empty() and not attacker.is_empty() and not _game._is_unit_hidden(attacker):
 				_draw_attack_link(font, attacker, target)
@@ -370,7 +372,7 @@ func _draw_attack_markers(font: Font) -> void:
 			if not inspected_unit.is_empty() and inspected_unit["team"] == "enemy":
 				inspected_order = BattleRules.get_order(_game.locked_enemy_orders, _game.inspected_unit_id)
 			if inspected_order.kind == BattleOrder.Kind.ATTACK:
-				var inspected_target := _game._unit_by_id(inspected_order.target_id)
+				var inspected_target := _attack_destination(inspected_order)
 				var inspected_attacker := _game._unit_by_id(_game.inspected_unit_id)
 				if not inspected_target.is_empty() and not inspected_attacker.is_empty():
 					_draw_attack_link(font, inspected_attacker, inspected_target)
@@ -379,12 +381,19 @@ func _draw_attack_markers(font: Font) -> void:
 		var order := BattleRules.get_order(_game.player_orders, target_id)
 		if order.kind != BattleOrder.Kind.ATTACK:
 			continue
-		var target := _game._unit_by_id(order.target_id)
+		var target := _attack_destination(order)
 		var attacker := _game._unit_by_id(target_id)
 		if target.is_empty() or attacker.is_empty():
 			continue
 
 		_draw_attack_link(font, attacker, target)
+
+
+# The attack's destination as a unit, or a bare {"pos"} for a shot at a square; empty when unknown.
+func _attack_destination(order: BattleOrder) -> Dictionary:
+	if order.is_ground_attack():
+		return {"pos": order.target}
+	return _game._unit_by_id(order.target_id)
 
 
 func _draw_attack_link(font: Font, attacker: Dictionary, target: Dictionary) -> void:

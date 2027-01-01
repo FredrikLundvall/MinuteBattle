@@ -4,6 +4,7 @@ const MainScript = preload("res://main.gd")
 const Rules = preload("res://battle_rules.gd")
 const Order = preload("res://battle_order.gd")
 const Resolution = preload("res://battle_resolution.gd")
+const EnemyAI = preload("res://enemy_ai.gd")
 
 var failures := 0
 
@@ -20,6 +21,8 @@ func _initialize() -> void:
 	_test_cannon()
 	_test_terrain_types_and_unit_data()
 	_test_artillery_spiking_smoke_and_mobility()
+	_test_ground_fire_walls_and_line_of_fire()
+	_test_enemy_ground_fire_on_walls()
 	if failures == 0:
 		print("All prototype rule tests passed.")
 	quit(1 if failures > 0 else 0)
@@ -408,6 +411,72 @@ func _test_artillery_spiking_smoke_and_mobility() -> void:
 	var thinned_units: Array[Dictionary] = aged["units"]
 	var cleared: Dictionary = Resolution.resolve(thinned_units, {}, {}, aged["terrain"], 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
 	_assert_false(cleared["terrain"].has(Vector2i(2, 4)), "smoke clears after two rounds")
+
+
+func _test_ground_fire_walls_and_line_of_fire() -> void:
+	var no_walls: Dictionary = {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var pool := {"player": 30, "enemy": 30}
+	var nobody: Array[Dictionary] = []
+	var wall := Terrain.of("wall", [Vector2i(6, 4)])
+
+	# Ranged units fire at empty squares; only breaching units may target walls; melee units cannot fire at squares.
+	var musket := _unit("blue_musk", "player", "Musketeers", Vector2i(1, 4), Vector2i(1, 0))
+	var cannon := _unit("blue_can", "player", "Cannon", Vector2i(1, 4), Vector2i(1, 0))
+	var pike := _unit("blue_pike", "player", "Pikemen", Vector2i(1, 4), Vector2i(1, 0))
+	_assert_true(Rules.can_fire_at_cell(musket, Vector2i(5, 4), nobody, no_walls, 9), "musketeers can fire at an empty square in range")
+	_assert_false(Rules.can_fire_at_cell(musket, Vector2i(6, 4), nobody, wall, 9), "musketeers cannot target a wall")
+	_assert_true(Rules.can_fire_at_cell(cannon, Vector2i(6, 4), nobody, wall, 9), "cannons can target a wall")
+	var light_gun := _unit("blue_gun", "player", "LightGun", Vector2i(1, 4), Vector2i(1, 0))
+	_assert_true(Rules.can_fire_at_cell(light_gun, Vector2i(6, 4), nobody, wall, 9), "light guns can target a wall")
+	_assert_false(Rules.can_fire_at_cell(pike, Vector2i(2, 4), nobody, no_walls, 9), "melee units cannot fire at squares")
+	var occupied := _unit("red_pike", "enemy", "Pikemen", Vector2i(5, 4), Vector2i(-1, 0))
+	var occupied_units: Array[Dictionary] = [occupied]
+	_assert_false(Rules.can_fire_at_cell(musket, Vector2i(5, 4), occupied_units, no_walls, 9), "a square with a unit is attacked as a unit")
+
+	# A cannon shot at a wall takes 5 HP; a damaged wall at 5 HP falls to one shot and opens the square.
+	var shot: Dictionary = Resolution.resolve([cannon.duplicate(true)], {"blue_can": Order.attack_cell(Vector2i(6, 4))}, {}, wall, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_equal(shot["terrain"].get(Vector2i(6, 4)), "wall", "a 15 HP wall survives one cannon shot")
+	_assert_equal(shot["wall_hp"].get(Vector2i(6, 4)), 10, "cannon shot leaves the wall at 10 HP")
+	var breached: Dictionary = Resolution.resolve([cannon.duplicate(true)], {"blue_can": Order.attack_cell(Vector2i(6, 4))}, {}, wall, 9, Vector2i(0, 0), 5, 0, 0, rng, pool, {Vector2i(6, 4): 5})
+	_assert_false(breached["terrain"].has(Vector2i(6, 4)), "a wall at 5 HP is destroyed by a cannon shot")
+	_assert_false(breached["wall_hp"].has(Vector2i(6, 4)), "a destroyed wall drops its HP entry")
+
+	# A shot at an empty square leaves smoke and hits nothing.
+	var fired: Dictionary = Resolution.resolve([musket.duplicate(true)], {"blue_musk": Order.attack_cell(Vector2i(5, 4))}, {}, no_walls, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_equal(fired["terrain"].get(Vector2i(2, 4)), "smoke", "a shot at an empty square still leaves smoke on the line of fire")
+	var beyond_musket := _unit("blue_musk", "player", "Musketeers", Vector2i(1, 4), Vector2i(1, 0))
+	var beyond_pike := _unit("red_pike", "enemy", "Pikemen", Vector2i(5, 4), Vector2i(-1, 0))
+	var beyond: Dictionary = Resolution.resolve([beyond_musket, beyond_pike], {"blue_musk": Order.attack_cell(Vector2i(3, 4))}, {}, no_walls, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_equal(Rules.unit_by_id(beyond["units"], "red_pike")["hp"], 2, "a shot at an empty square continues along its line and hits a unit beyond")
+
+	# A target that walks through the line of fire takes half damage (musket 2 -> 1).
+	var line_musket := _unit("blue_musk", "player", "Musketeers", Vector2i(1, 4), Vector2i(1, 0))
+	var walker := _unit("red_pike", "enemy", "Pikemen", Vector2i(6, 4), Vector2i(-1, 0))
+	var walked: Dictionary = Resolution.resolve([line_musket, walker], {"blue_musk": Order.attack("red_pike")}, {"red_pike": Order.move_to(Vector2i(4, 4))}, no_walls, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_equal(Rules.unit_by_id(walked["units"], "red_pike")["hp"], 3, "a unit that moves through the line of fire takes half damage")
+	var still_musket := _unit("blue_musk", "player", "Musketeers", Vector2i(1, 4), Vector2i(1, 0))
+	var still_pike := _unit("red_pike", "enemy", "Pikemen", Vector2i(6, 4), Vector2i(-1, 0))
+	var held: Dictionary = Resolution.resolve([still_musket, still_pike], {"blue_musk": Order.attack("red_pike")}, {}, no_walls, 9, Vector2i(0, 0), 5, 0, 0, rng, pool)
+	_assert_equal(Rules.unit_by_id(held["units"], "red_pike")["hp"], 2, "a unit that stays put takes full damage")
+
+
+func _test_enemy_ground_fire_on_walls() -> void:
+	var wall := Terrain.of("wall", [Vector2i(6, 4)])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var context := {"terrain": wall, "board_size": 9, "objective": Vector2i(4, 4), "command_points": 4, "rng": rng}
+	var red_cannon := _unit("red_can", "enemy", "Cannon", Vector2i(1, 4), Vector2i(1, 0))
+	var cannon_round: Array[Dictionary] = [red_cannon]
+	var cannon_orders: Dictionary = EnemyAI.generate_orders(cannon_round, context)
+	var cannon_order: BattleOrder = cannon_orders.get("red_can", BattleOrder.new())
+	_assert_true(cannon_order.is_ground_attack() and cannon_order.target == Vector2i(6, 4), "enemy cannon shoots a wall in its firing arc")
+	var red_musket := _unit("red_musk", "enemy", "Musketeers", Vector2i(1, 4), Vector2i(1, 0))
+	var musket_round: Array[Dictionary] = [red_musket]
+	var musket_orders: Dictionary = EnemyAI.generate_orders(musket_round, context)
+	var musket_order: BattleOrder = musket_orders.get("red_musk", BattleOrder.new())
+	_assert_false(musket_order.is_ground_attack(), "enemy musketeers do not shoot walls")
 
 
 func _order_signatures(orders: Dictionary) -> Dictionary:

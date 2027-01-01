@@ -20,6 +20,8 @@ const BATTLE_LOG_RECT := BattleLayout.BATTLE_LOG_RECT
 
 var units: Array[Dictionary] = []
 var terrain: Dictionary = {}
+# Remaining HP of damaged walls, keyed by cell (missing cells are at full HP).
+var wall_hp: Dictionary = {}
 var player_orders: Dictionary = {}
 var order_history: Array[Dictionary] = []
 var locked_player_orders: Dictionary = {}
@@ -93,6 +95,7 @@ func _start_battle() -> void:
 	result_reason = ""
 	units = GameConfig.spawn_units()
 	_generate_terrain()
+	wall_hp.clear()
 	EnemyAI.tactical_deployment(units, terrain, GameConfig.DEPLOYMENT_ZONES["enemy"], BOARD_SIZE, OBJECTIVE)
 	army_morale = {"player": ARMY_MORALE, "enemy": ARMY_MORALE}
 	deploying = true
@@ -489,22 +492,25 @@ func _handle_board_click(cell: Vector2i) -> void:
 			status_text = "%s will %s to %s." % [selected["kind"], "flank-march" if keep_facing else "move", _cell_name(cell)]
 			action_mode = ""
 	elif action_mode == "attack":
-		if clicked.is_empty() or clicked["team"] != "enemy":
-			status_text = "Choose an enemy unit to attack."
-		else:
-			var attacker := _unit_by_id(selected_unit_id)
-			if attacker.is_empty():
-				status_text = "That enemy is outside this unit's attack range."
-			elif not _can_attack_target(attacker, clicked):
-				if not BattleRules.in_attack_range(attacker, attacker["pos"], clicked["pos"]):
-					status_text = "That enemy is outside this unit's attack range."
-				elif not BattleRules.has_line_of_sight(attacker["pos"], clicked["pos"], terrain):
-					status_text = "Terrain blocks the line of fire to that enemy."
-				else:
-					status_text = "That enemy is outside the 45-degree field of fire. Move to turn toward it."
-			elif _set_player_order(selected_unit_id, BattleOrder.attack(clicked["id"])):
-				status_text = "%s will attack %s." % [attacker["kind"], clicked["kind"]]
+		var attacker := _unit_by_id(selected_unit_id)
+		if clicked.is_empty() and not attacker.is_empty() and _is_inside_board(cell) and BattleRules.can_fire_at_cell(attacker, cell, units, terrain, BOARD_SIZE):
+			if _set_player_order(selected_unit_id, BattleOrder.attack_cell(cell)):
+				status_text = "%s will fire at %s." % [attacker["kind"], _cell_name(cell)]
 				action_mode = ""
+		elif clicked.is_empty() or clicked["team"] != "enemy":
+			status_text = "Choose an enemy unit, or an empty square in range and arc to fire at."
+		elif attacker.is_empty():
+			status_text = "That enemy is outside this unit's attack range."
+		elif not _can_attack_target(attacker, clicked):
+			if not BattleRules.in_attack_range(attacker, attacker["pos"], clicked["pos"]):
+				status_text = "That enemy is outside this unit's attack range."
+			elif not BattleRules.has_line_of_sight(attacker["pos"], clicked["pos"], terrain):
+				status_text = "Terrain blocks the line of fire to that enemy."
+			else:
+				status_text = "That enemy is outside the 45-degree field of fire. Move to turn toward it."
+		elif _set_player_order(selected_unit_id, BattleOrder.attack(clicked["id"])):
+			status_text = "%s will attack %s." % [attacker["kind"], clicked["kind"]]
+			action_mode = ""
 	elif action_mode == "charge":
 		var charger := _unit_by_id(selected_unit_id)
 		if charger.is_empty() or not BattleRules.can_charge(charger):
@@ -537,10 +543,11 @@ func _resolve_locked_round() -> void:
 	var result: Dictionary = BATTLE_RESOLUTION.resolve(
 		round_start_snapshot, locked_player_orders, locked_enemy_orders,
 		terrain, BOARD_SIZE, OBJECTIVE, OBJECTIVE_ROUNDS_TO_WIN,
-		player_objective_rounds, enemy_objective_rounds, random, army_morale
+		player_objective_rounds, enemy_objective_rounds, random, army_morale, wall_hp
 	)
 	units = result["units"]
 	terrain = result["terrain"]
+	wall_hp = result["wall_hp"]
 	army_morale = result["army_morale"]
 	player_objective_rounds = result["player_objective_rounds"]
 	enemy_objective_rounds = result["enemy_objective_rounds"]
@@ -823,6 +830,8 @@ func _order_description(order: BattleOrder, unit: Dictionary) -> String:
 		BattleOrder.Kind.MOVE:
 			return "%s to %s" % ["Flank march" if order.keep_facing else "Move", _cell_name(order.target)]
 		BattleOrder.Kind.ATTACK:
+			if order.is_ground_attack():
+				return "Fire at %s" % _cell_name(order.target)
 			var target := _unit_by_id(order.target_id)
 			return "Attack %s at %s" % [
 				target["kind"] if not target.is_empty() else "target",

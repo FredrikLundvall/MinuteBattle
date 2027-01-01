@@ -13,18 +13,23 @@ static func resolve(
 	player_objective_rounds: int,
 	enemy_objective_rounds: int,
 	rng: RandomNumberGenerator,
-	army_morale: Dictionary = {}
+	army_morale: Dictionary = {},
+	wall_hp: Dictionary = {}
 ) -> Dictionary:
 	var resolution := BattleResolution.new()
 	return resolution._resolve(
 		round_start, blue_orders, enemy_orders, terrain, board_size,
 		objective, objective_rounds_to_win, player_objective_rounds,
-		enemy_objective_rounds, rng, army_morale
+		enemy_objective_rounds, rng, army_morale, wall_hp
 	)
 
 
 var _units: Array[Dictionary] = []
 var _terrain: Dictionary = {}
+# Remaining HP of walls that have been damaged (cells missing here are at full Terrain HP).
+var _wall_hp: Dictionary = {}
+# Damage shot at walls this round, applied after the units' damage.
+var _wall_damage: Dictionary = {}
 var _board_size := 9
 var _objective := Vector2i.ZERO
 var _rng: RandomNumberGenerator
@@ -50,10 +55,13 @@ func _resolve(
 	player_objective_rounds: int,
 	enemy_objective_rounds: int,
 	rng: RandomNumberGenerator,
-	army_morale: Dictionary
+	army_morale: Dictionary,
+	wall_hp: Dictionary
 ) -> Dictionary:
 	_units = BattleRules.copy_units(round_start)
 	_terrain = terrain.duplicate()
+	_wall_hp = wall_hp.duplicate()
+	_wall_damage = {}
 	_smoke_cells = []
 	_board_size = board_size
 	_objective = objective
@@ -217,6 +225,11 @@ func _resolve(
 			log_lines.append("%s is spiked and cannot fire." % BattleRules.unit_name(attacker["id"], round_start))
 			continue
 		var target_id := order.target_id
+		if order.is_ground_attack():
+			target_id = _ground_shot_victim_id(attacker, order.target, round_start)
+			if target_id.is_empty():
+				_fire_at_ground(attacker, order.target, round_start, log_lines)
+				continue
 		var target := BattleRules.unit_by_id(round_start, target_id)
 		if target.is_empty() or target["team"] == attacker["team"]:
 			continue
@@ -279,7 +292,14 @@ func _resolve(
 		var defended: bool = hit_target_order.kind == BattleOrder.Kind.DEFEND and BattleRules.can_defend(hit_target)
 		var base_damage := BattleRules.attack_damage(attacker)
 		var damage := base_damage - GameConfig.DEFEND_REDUCTION if defended else base_damage
-		if not intercepted and not BattleRules.is_in_field_of_fire(
+		var line_cells := BattleRules.line_of_fire_cells(attacker_position, target_position)
+		if _moved_through_line(hit_target_id, round_start, line_cells):
+			damage = floori(damage / 2.0)
+			log_lines.append("%s moved through %s's line of fire: half damage." % [
+				BattleRules.unit_name(hit_target_id, round_start),
+				BattleRules.unit_name(attacker["id"], round_start),
+			])
+		elif not intercepted and not BattleRules.is_in_field_of_fire(
 			attacker_position, resolved_target_position, attacker["facing"]
 		):
 			var exposed_squares := BattleRules.count_squares_moved_inside_field_of_fire(
@@ -317,7 +337,7 @@ func _resolve(
 		if penetrates:
 			_apply_penetrating_hits(
 				attacker, target_id, round_start, blue_orders, enemy_orders,
-				base_damage, damage_by_target, damage_sources_by_target, log_lines
+				base_damage, damage_by_target, damage_sources_by_target, line_cells, log_lines
 			)
 
 	var eliminated: Array[String] = []
@@ -363,6 +383,7 @@ func _resolve(
 		spiked_unit["spiked"] = true
 		log_lines.append("%s is spiked by cavalry and can no longer fire." % BattleRules.unit_name(unit_id, round_start))
 
+	_apply_wall_damage(log_lines)
 	_resolve_morale(round_start, morale_loss, pool_loss, log_lines)
 
 	var next_player_rounds := player_objective_rounds
@@ -441,6 +462,7 @@ func _resolve(
 	return {
 		"units": _units,
 		"terrain": _terrain,
+		"wall_hp": _wall_hp,
 		"log": "\n".join(log_lines),
 		"player_objective_rounds": next_player_rounds,
 		"enemy_objective_rounds": next_enemy_rounds,
@@ -741,6 +763,7 @@ func _apply_penetrating_hits(
 	base_damage: int,
 	damage_by_target: Dictionary,
 	damage_sources_by_target: Dictionary,
+	line_cells: Array[Vector2i],
 	log_lines: Array[String]
 ) -> void:
 	var origin: Vector2i = attacker["pos"]
@@ -777,18 +800,90 @@ func _apply_penetrating_hits(
 		var damage := maxi(0, base_damage - BattleRules.penetration_falloff(attacker) * hits)
 		if defended:
 			damage = maxi(0, damage - GameConfig.DEFEND_REDUCTION)
-		log_lines.append("%s's shot penetrates to %s at %s: %d dmg%s." % [
+		var crossed_line := _moved_through_line(unit_id, round_start, line_cells)
+		if crossed_line:
+			damage = floori(damage / 2.0)
+		log_lines.append("%s's shot penetrates to %s at %s: %d dmg%s%s." % [
 			BattleRules.unit_name(attacker["id"], round_start),
 			BattleRules.unit_name(unit_id, round_start),
 			_cell_name(cell),
 			damage,
 			" (Defend)" if defended else "",
+			" (moved through the line of fire: half damage)" if crossed_line else "",
 		])
 		damage_by_target[unit_id] = int(damage_by_target.get(unit_id, 0)) + damage
 		_add_damage_source(
 			damage_sources_by_target, unit_id,
 			"Penetrating shot from %s" % BattleRules.unit_name(attacker["id"], round_start), damage
 		)
+
+
+# The unit a ground shot hits: whoever stands on the square at round start, else the first unit the shot meets
+# continuing along its line of fire (within attack range). Empty string when it reaches no unit.
+func _ground_shot_victim_id(attacker: Dictionary, aim: Vector2i, round_start: Array[Dictionary]) -> String:
+	var occupant := BattleRules.unit_at(round_start, aim)
+	if not occupant.is_empty():
+		return occupant["id"]
+	var origin: Vector2i = attacker["pos"]
+	var direction := aim - origin
+	var steps := ceili(float(BattleRules.attack_range(attacker)) / float(maxi(absi(direction.x), absi(direction.y))))
+	var far_end := origin + direction * maxi(steps, 1)
+	var blocker := BattleRules.first_unit_on_attack_line(round_start, origin, far_end, attacker["id"], "")
+	if blocker.is_empty() or not BattleRules.in_attack_range(attacker, origin, blocker["pos"]):
+		return ""
+	return blocker["id"]
+
+
+# A shot at a square that holds no unit: it damages a breachable wall, otherwise it only leaves smoke.
+func _fire_at_ground(attacker: Dictionary, aim: Vector2i, round_start: Array[Dictionary], log_lines: Array[String]) -> void:
+	var origin: Vector2i = attacker["pos"]
+	var attacker_name := BattleRules.unit_name(attacker["id"], round_start)
+	if (
+		not BattleRules.in_attack_range(attacker, origin, aim)
+		or not BattleRules.is_in_field_of_fire(origin, aim, attacker["facing"])
+		or not BattleRules.has_line_of_sight(origin, aim, _terrain)
+	):
+		log_lines.append("%s %s -> %s: out of range, arc or sight; no shot." % [
+			attacker_name, _cell_name(origin), _cell_name(aim),
+		])
+		return
+	if BattleRules.needs_reload(attacker):
+		var shooter := BattleRules.unit_by_id(_units, attacker["id"])
+		shooter["reload_left"] = BattleRules.reload_rounds(attacker)
+		shooter["reloading"] = true
+		_add_firing_smoke(origin, aim)
+	var terrain_id := Terrain.type_at(_terrain, aim)
+	if Terrain.max_hp(terrain_id) > 0 and UnitTypes.stat(attacker, "breaches_walls"):
+		var damage := BattleRules.attack_damage(attacker)
+		_wall_damage[aim] = int(_wall_damage.get(aim, 0)) + damage
+		log_lines.append("%s %s -> wall at %s: %d dmg." % [attacker_name, _cell_name(origin), _cell_name(aim), damage])
+	else:
+		log_lines.append("%s %s -> empty square %s: no damage, smoke only." % [attacker_name, _cell_name(origin), _cell_name(aim)])
+
+
+# True when the unit's walked route this round crossed one of the line-of-fire squares.
+func _moved_through_line(unit_id: String, round_start: Array[Dictionary], line_cells: Array[Vector2i]) -> bool:
+	var start: Vector2i = BattleRules.unit_by_id(round_start, unit_id)["pos"]
+	var finish: Vector2i = BattleRules.unit_by_id(_units, unit_id)["pos"]
+	if start == finish:
+		return false
+	for cell in BattleRules.walk_path(start, finish, _terrain, _board_size):
+		if cell in line_cells:
+			return true
+	return false
+
+
+func _apply_wall_damage(log_lines: Array[String]) -> void:
+	for cell in _wall_damage:
+		var max_hp := Terrain.max_hp(_terrain[cell])
+		var remaining := int(_wall_hp.get(cell, max_hp)) - int(_wall_damage[cell])
+		if remaining <= 0:
+			_terrain.erase(cell)
+			_wall_hp.erase(cell)
+			log_lines.append("Wall at %s is destroyed." % _cell_name(cell))
+		else:
+			_wall_hp[cell] = remaining
+			log_lines.append("Wall at %s has %d of %d HP left." % [_cell_name(cell), remaining, max_hp])
 
 
 func _update_smoke() -> void:

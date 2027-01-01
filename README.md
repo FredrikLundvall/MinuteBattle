@@ -33,8 +33,8 @@ Each ordered unit (max 2 per side per round) performs one order. Blue and Red us
 |---|---:|---:|---:|---:|---|
 | Pikemen | 4 | 1 | 3 cells | 1 cell | Defend (pike hedge) |
 | Musketeers | 4 | 1 | 3 cells | 10 cells | Reload, defensive volley; cannot Defend |
-| Cannon (heavy) | 4 | 3 | cannot move | 3-20 cells (min 3) | Reload 3 rounds after firing, 5 damage, shot penetrates up to 3 units in its line of fire (-1 damage per unit after the first), leaves smoke; cannot Defend or charge; spiked by cavalry |
-| Light Gun | 4 | 2 | 2 cells | 2-6 cells (min 2) | Reload after firing, 2 damage, leaves smoke; cannot Defend or charge |
+| Cannon (heavy) | 4 | 3 | cannot move | 3-20 cells (min 3) | Reload 3 rounds after firing, 5 damage, shot penetrates up to 3 units in its line of fire (-1 damage per unit after the first), leaves smoke; can breach walls (15 HP); cannot Defend or charge; spiked by cavalry |
+| Light Gun | 4 | 2 | 2 cells | 2-6 cells (min 2) | Reload after firing, 2 damage, leaves smoke; can breach walls (15 HP); cannot Defend or charge |
 | Cavalry | 4 | 2 | 8 cells | 1 cell | Charge, 180° rotation |
 
 Each side starts with Pikemen (P), a Light Gun (L), Musketeers (S), a heavy Cannon (A) and Cavalry (C). They form a triangle: Pikemen with Defend (the pike hedge) reflect a front charge back at the cavalry; Musketeers outrange Pikemen and punish cavalry; cavalry flank and charge the Musketeers' sides and rear and can spike the cannon.
@@ -61,6 +61,8 @@ Both kinds may rotate 90° clockwise or counterclockwise. Rotation uses the unit
 
 - An attack requires an opposing unit within attack range and inside a 90° forward cone (45° either side of the attacker's facing). Attacks do not turn the attacker.
 - Attack range and the target's initial square are checked from round-start positions. The attacker's firing arc uses its facing after any simultaneous movement or rotation. If the intended target moves outside that arc during resolution, damage is reduced probabilistically based on its horizontal-first, then vertical route through the attacker's arc.
+- **Firing at a square:** ranged units (attack range above 1) can also choose an empty square in range and arc, instead of a unit. The shot continues along its line of fire past that square and hits the first unit it meets within attack range; if there is none, it leaves smoke. Only Cannons and Light Guns can breach walls: a shot at a wall deals its damage to the wall, which has 15 HP and is removed (opening the square) when its HP reaches zero. Walls are drawn with their remaining HP.
+- **Moving through the line of fire:** if a target's walked route this round crosses a square of the shot's line of fire, it takes half damage (rounded down), instead of the probabilistic rule below. The same applies to each unit a penetrating shot hits.
 - Every route square the target traverses inside the firing arc is an independent 50% chance of full damage. With `n` such squares, the chance of at least one full-damage hit is `1 - (0.5 ^ n)`. If every attempt fails, the attack deals half damage rounded down. If it moved no squares inside the arc, the full-damage chance is zero.
 - Attacks deal 2 damage. Pikemen Defend reduces each incoming attack's damage from 2 to 1. Cavalry and Musketeers cannot Defend. Damage from all sources is accumulated and applied together after attacks, so units that receive lethal damage still complete their already-locked order in that resolution.
 - The first living unit on the direct grid line to an attack's intended target intercepts the hit—even if it is friendly to the attacker or target. The interceptor takes the attack instead. Walls instead block the attack entirely (see above).

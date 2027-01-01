@@ -57,7 +57,7 @@ static func remember_enemy_actions(
 		var enemy := _snapshot_unit(unit_id, snapshot)
 		if order.kind == BattleOrder.Kind.DEFEND and not enemy.is_empty() and BattleRules.can_defend(enemy):
 			defenders[unit_id] = true
-		elif order.kind == BattleOrder.Kind.ATTACK:
+		elif order.kind == BattleOrder.Kind.ATTACK and not order.is_ground_attack():
 			var target_id := order.target_id
 			if not attack_sources.has(target_id):
 				attack_sources[target_id] = []

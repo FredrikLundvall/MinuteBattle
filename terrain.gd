@@ -11,11 +11,13 @@ extends RefCounted
 #   blocks_sight  - blocks line of sight for attacks and fog of war
 #   color / edge  - placeholder fill and outline colours
 #   glyph         - small mark drawn in the cell
+#   hp            - damage a breaching weapon (see unit_types.gd breaches_walls) must deal to remove it
 const TYPES := {
 	"wall": {
 		"label": "Wall",
 		"blocks_move": true,
 		"blocks_sight": true,
+		"hp": 15,
 		"color": Color(0.30, 0.32, 0.31),
 		"edge": Color(0.62, 0.65, 0.61),
 		"glyph": "X",
@@ -68,6 +70,10 @@ static func blocks_movement(terrain: Dictionary, cell: Vector2i) -> bool:
 static func blocks_sight(terrain: Dictionary, cell: Vector2i) -> bool:
 	var id: String = terrain.get(cell, "")
 	return not id.is_empty() and bool(TYPES[id].get("blocks_sight", false))
+
+
+static func max_hp(id: String) -> int:
+	return int(TYPES.get(id, {}).get("hp", 0))
 
 
 static func has_sight_blockers(terrain: Dictionary) -> bool:
