@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_artillery_spiking_smoke_and_mobility()
 	_test_ground_fire_walls_and_line_of_fire()
 	_test_enemy_ground_fire_on_walls()
+	_test_overwatch()
 	if failures == 0:
 		print("All prototype rule tests passed.")
 	quit(1 if failures > 0 else 0)
@@ -478,6 +479,13 @@ func _test_enemy_ground_fire_on_walls() -> void:
 	var musket_order: BattleOrder = musket_orders.get("red_musk", BattleOrder.new())
 	_assert_false(musket_order.is_ground_attack(), "enemy musketeers do not shoot walls")
 
+	var red_watcher := _unit("red_musk_ow", "enemy", "Musketeers", Vector2i(1, 4), Vector2i(1, 0))
+	var blue_flank := _unit("blue_flank", "player", "Pikemen", Vector2i(1, 8), Vector2i(0, -1))
+	var watch_round: Array[Dictionary] = [red_watcher, blue_flank]
+	var watch_orders: Dictionary = EnemyAI.generate_orders(watch_round, context)
+	var watch_order: BattleOrder = watch_orders.get("red_musk_ow", BattleOrder.new())
+	_assert_true(watch_order.kind == BattleOrder.Kind.OVERWATCH, "enemy musketeers hold overwatch on a Blue unit outside their firing arc")
+
 
 func _order_signatures(orders: Dictionary) -> Dictionary:
 	var signatures := {}
@@ -511,6 +519,33 @@ func _resolve_with(
 
 func _unit(id: String, team: String, kind: String, pos: Vector2i, facing: Vector2i) -> Dictionary:
 	return {"id": id, "team": team, "kind": kind, "pos": pos, "facing": facing, "hp": 4, "weight": 2}
+
+
+func _test_overwatch() -> void:
+	var game = MainScript.new()
+	var musket := _unit("blue_musk", "player", "Musketeers", Vector2i(4, 7), Vector2i(0, -1))
+	var advancing := _unit("red_pike", "enemy", "Pikemen", Vector2i(4, 0), Vector2i(0, 1))
+	var live_units: Array[Dictionary] = [musket.duplicate(true), advancing.duplicate(true)]
+	game.units = live_units
+	var snapshot: Array[Dictionary] = []
+	for unit in game.units:
+		snapshot.append(unit.duplicate(true))
+	_resolve_with(game, snapshot, {"blue_musk": Order.simple(Order.Kind.OVERWATCH)}, {"red_pike": Order.move_to(Vector2i(4, 3))})
+	_assert_equal(game._unit_by_id("red_pike")["hp"], 2, "overwatch musketeers fire at an enemy that moves into their sight")
+	_assert_true(Rules.is_reloading(game._unit_by_id("blue_musk")), "overwatch shot starts a reload")
+
+	game = MainScript.new()
+	var reloading_musket := musket.duplicate(true)
+	reloading_musket["reloading"] = true
+	reloading_musket["reload_left"] = 1
+	var reloading_units: Array[Dictionary] = [reloading_musket, advancing.duplicate(true)]
+	game.units = reloading_units
+	snapshot = []
+	for unit in game.units:
+		snapshot.append(unit.duplicate(true))
+	_resolve_with(game, snapshot, {"blue_musk": Order.simple(Order.Kind.OVERWATCH)}, {"red_pike": Order.move_to(Vector2i(4, 3))})
+	_assert_equal(game._unit_by_id("red_pike")["hp"], 4, "reloading overwatch units do not fire")
+	game.free()
 
 
 func _assert_true(condition: bool, message: String) -> void:

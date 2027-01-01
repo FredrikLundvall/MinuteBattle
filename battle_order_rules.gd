@@ -10,7 +10,7 @@ static func order_priority(order: BattleOrder) -> int:
 			return 4
 		BattleOrder.Kind.MOVE:
 			return 3
-		BattleOrder.Kind.DEFEND:
+		BattleOrder.Kind.DEFEND, BattleOrder.Kind.OVERWATCH:
 			return 2
 		BattleOrder.Kind.NONE:
 			return 0

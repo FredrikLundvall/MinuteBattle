@@ -340,6 +340,8 @@ func _resolve(
 				base_damage, damage_by_target, damage_sources_by_target, line_cells, log_lines
 			)
 
+	_resolve_overwatch(round_start, blue_orders, enemy_orders, damage_by_target, damage_sources_by_target, log_lines)
+
 	var eliminated: Array[String] = []
 	var pool_loss := {"player": 0, "enemy": 0}
 	var morale_loss: Dictionary = _charge_morale_hits.duplicate()
@@ -859,6 +861,85 @@ func _fire_at_ground(attacker: Dictionary, aim: Vector2i, round_start: Array[Dic
 		log_lines.append("%s %s -> wall at %s: %d dmg." % [attacker_name, _cell_name(origin), _cell_name(aim), damage])
 	else:
 		log_lines.append("%s %s -> empty square %s: no damage, smoke only." % [attacker_name, _cell_name(origin), _cell_name(aim)])
+
+
+const NO_CELL := Vector2i(-1, -1)
+
+
+# Overwatch: a ready ranged unit fires once at the nearest enemy that moved through its sight, range and arc
+# this round ("nearest" measured from the watcher to the enemy's round-start square). Fired after all movement.
+func _resolve_overwatch(
+	round_start: Array[Dictionary],
+	blue_orders: Dictionary,
+	enemy_orders: Dictionary,
+	damage_by_target: Dictionary,
+	damage_sources_by_target: Dictionary,
+	log_lines: Array[String]
+) -> void:
+	for watcher in round_start:
+		var order := BattleRules.order_for(watcher, blue_orders, enemy_orders)
+		if order.kind != BattleOrder.Kind.OVERWATCH:
+			continue
+		var watcher_name := BattleRules.unit_name(watcher["id"], round_start)
+		if BattleRules.is_reloading(watcher) or BattleRules.is_spiked(watcher):
+			log_lines.append("%s cannot keep overwatch while reloading or spiked." % watcher_name)
+			continue
+		var watcher_position: Vector2i = watcher["pos"]
+		var best_mover: Dictionary = {}
+		var best_cell := NO_CELL
+		var best_distance := 0
+		for mover in round_start:
+			if mover["team"] == watcher["team"]:
+				continue
+			var crossing := _first_overwatched_cell(watcher, mover)
+			if crossing == NO_CELL:
+				continue
+			var distance := BattleRules.manhattan(watcher_position, mover["pos"])
+			if best_mover.is_empty() or distance < best_distance:
+				best_mover = mover
+				best_cell = crossing
+				best_distance = distance
+		if best_mover.is_empty():
+			log_lines.append("%s overwatch: no enemy crossed its sight." % watcher_name)
+			continue
+
+		var damage := BattleRules.attack_damage(watcher)
+		var target_id: String = best_mover["id"]
+		if BattleRules.needs_reload(watcher):
+			var shooter := BattleRules.unit_by_id(_units, watcher["id"])
+			shooter["reload_left"] = BattleRules.reload_rounds(watcher)
+			shooter["reloading"] = true
+		_add_firing_smoke(watcher_position, best_cell)
+		damage_by_target[target_id] = int(damage_by_target.get(target_id, 0)) + damage
+		_add_damage_source(
+			damage_sources_by_target, target_id,
+			"Overwatch from %s" % watcher_name, damage
+		)
+		log_lines.append("%s overwatch -> %s at %s: %d dmg." % [
+			watcher_name,
+			BattleRules.unit_name(target_id, round_start),
+			_cell_name(best_cell),
+			damage,
+		])
+
+
+# The first square on the mover's route this round that the watcher can target (range, arc and sight), or NO_CELL.
+func _first_overwatched_cell(watcher: Dictionary, mover: Dictionary) -> Vector2i:
+	var start: Vector2i = mover["pos"]
+	var finish: Vector2i = BattleRules.unit_by_id(_units, mover["id"])["pos"]
+	if start == finish:
+		return NO_CELL
+	var watcher_position: Vector2i = watcher["pos"]
+	for cell in BattleRules.walk_path(start, finish, _terrain, _board_size):
+		if cell == start or cell == watcher_position:
+			continue
+		if (
+			BattleRules.in_attack_range(watcher, watcher_position, cell)
+			and BattleRules.is_in_field_of_fire(watcher_position, cell, watcher["facing"])
+			and BattleRules.has_line_of_sight(watcher_position, cell, _terrain)
+		):
+			return cell
+	return NO_CELL
 
 
 # True when the unit's walked route this round crossed one of the line-of-fire squares.

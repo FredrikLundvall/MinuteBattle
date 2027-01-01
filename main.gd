@@ -833,6 +833,8 @@ func _order_description(order: BattleOrder, unit: Dictionary) -> String:
 			]
 		BattleOrder.Kind.DEFEND:
 			return "Defend"
+		BattleOrder.Kind.OVERWATCH:
+			return "Overwatch"
 		BattleOrder.Kind.ROTATE_CW:
 			return "Rotate CW -> %s" % _facing_name(_rotate_facing_clockwise(unit["facing"]))
 		BattleOrder.Kind.ROTATE_CCW:

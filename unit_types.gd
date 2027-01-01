@@ -75,6 +75,7 @@ const TYPES := {
 		"attack_range": 10,
 		"reloads": true,
 		"volley": true,
+		"actions": ["move", "half_move", "attack", "overwatch", "rotate_cw", "rotate_ccw", "hold"],
 		"ai_charge_penalty": {"front": 2.0, "flank": 0.0, "loaded_only": true},
 	},
 	"Cannon": {
@@ -92,7 +93,7 @@ const TYPES := {
 		"penetration_falloff": 1,
 		"breaches_walls": true,
 		"spikeable": true,
-		"actions": ["attack", "rotate_cw", "rotate_ccw", "hold"],
+		"actions": ["attack", "overwatch", "rotate_cw", "rotate_ccw", "hold"],
 	},
 	"LightGun": {
 		"label": "Light Gun",
@@ -106,7 +107,7 @@ const TYPES := {
 		"reloads": true,
 		"breaches_walls": true,
 		"spikeable": true,
-		"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw", "rotate_180", "hold"],
+		"actions": ["move", "half_move", "attack", "overwatch", "rotate_cw", "rotate_ccw", "rotate_180", "hold"],
 	},
 	"Cavalry": {
 		"label": "Cavalry",

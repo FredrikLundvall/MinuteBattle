@@ -45,6 +45,10 @@ const ACTIONS := {
 		"label": "Rotate 180", "order": BattleOrder.Kind.ROTATE_180, "targeting": "none",
 		"hint": "will rotate 180 degrees.",
 	},
+	"overwatch": {
+		"label": "Overwatch", "order": BattleOrder.Kind.OVERWATCH, "targeting": "none",
+		"hint": "will hold fire and shoot the nearest enemy that moves into its sight, range and firing arc this round.",
+	},
 	"hold": {
 		"label": "Hold", "targeting": "none",
 		"hint": "removes this unit's order and frees its command point.",
@@ -60,6 +64,7 @@ const ORDER_ACTION := {
 	BattleOrder.Kind.ROTATE_CW: "rotate_cw",
 	BattleOrder.Kind.ROTATE_CCW: "rotate_ccw",
 	BattleOrder.Kind.ROTATE_180: "rotate_180",
+	BattleOrder.Kind.OVERWATCH: "overwatch",
 }
 
 
@@ -74,6 +79,12 @@ static func unavailable_reason(
 	can_target: Callable
 ) -> String:
 	match action_id:
+		"overwatch":
+			if BattleRules.is_spiked(unit):
+				return "Spiked."
+			if BattleRules.is_reloading(unit):
+				return "Reloading."
+			return ""
 		"move", "half_move", "charge":
 			var radius := BattleRules.movement_range(unit)
 			var origin: Vector2i = unit["pos"]

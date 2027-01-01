@@ -10,6 +10,7 @@ enum Kind {
 	ROTATE_CW,
 	ROTATE_CCW,
 	ROTATE_180,
+	OVERWATCH,
 }
 
 var kind: Kind = Kind.NONE
@@ -84,6 +85,8 @@ func type_name() -> String:
 			return "rotate_ccw"
 		Kind.ROTATE_180:
 			return "rotate_180"
+		Kind.OVERWATCH:
+			return "overwatch"
 	return ""
 
 

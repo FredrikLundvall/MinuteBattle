@@ -117,6 +117,10 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 			result[enemy["id"]] = BattleOrder.attack_cell(wall_cell)
 			continue
 
+		if _should_overwatch(enemy, player_units):
+			result[enemy["id"]] = BattleOrder.simple(BattleOrder.Kind.OVERWATCH)
+			continue
+
 		if not in_range_targets.is_empty():
 			var target: Dictionary = in_range_targets[rng.randi_range(0, in_range_targets.size() - 1)]
 			result[enemy["id"]] = rotation_toward(enemy, target["pos"], rng)
@@ -155,6 +159,18 @@ static func command_cap(round_start: Array[Dictionary], command_points: int) -> 
 		if unit["team"] == "enemy" and not BattleRules.is_routing(unit):
 			ready += 1
 	return mini(command_points, ready)
+
+
+# A loaded ranged unit with nothing to shoot or charge holds overwatch when a visible Blue unit could walk
+# into its range and firing arc this round (its range plus the Blue unit's movement).
+static func _should_overwatch(enemy: Dictionary, player_units: Array[Dictionary]) -> bool:
+	if not UnitTypes.has_action(enemy, "overwatch") or BattleRules.is_reloading(enemy) or BattleRules.is_spiked(enemy):
+		return false
+	for player in player_units:
+		var reach := BattleRules.attack_range(enemy) + BattleRules.movement_range(player)
+		if BattleRules.manhattan(enemy["pos"], player["pos"]) <= reach:
+			return true
+	return false
 
 
 

@@ -32,9 +32,9 @@ Each ordered unit (max 2 per side per round) performs one order. Blue and Red us
 | Unit | HP | Weight | Move | Attack range | Special orders |
 |---|---:|---:|---:|---:|---|
 | Pikemen | 4 | 1 | 3 cells | 1 cell | Defend (pike hedge) |
-| Musketeers | 4 | 1 | 3 cells | 10 cells | Reload, defensive volley; cannot Defend |
-| Cannon (heavy) | 4 | 3 | cannot move | 3-20 cells (min 3) | Reload 3 rounds after firing, 5 damage, shot penetrates up to 3 units in its line of fire (-1 damage per unit after the first), leaves smoke; can breach walls (15 HP); cannot Defend or charge; spiked by cavalry |
-| Light Gun | 4 | 2 | 2 cells | 2-6 cells (min 2) | Reload after firing, 2 damage, leaves smoke; can breach walls (15 HP); cannot Defend or charge |
+| Musketeers | 4 | 1 | 3 cells | 10 cells | Reload, defensive volley; cannot Defend; Overwatch |
+| Cannon (heavy) | 4 | 3 | cannot move | 3-20 cells (min 3) | Reload 3 rounds after firing, 5 damage, shot penetrates up to 3 units in its line of fire (-1 damage per unit after the first), leaves smoke; can breach walls (15 HP); cannot Defend or charge; spiked by cavalry; Overwatch |
+| Light Gun | 4 | 2 | 2 cells | 2-6 cells (min 2) | Reload after firing, 2 damage, leaves smoke; can breach walls (15 HP); cannot Defend or charge; Overwatch |
 | Cavalry | 4 | 2 | 8 cells | 1 cell | Charge, 180° rotation |
 
 Each side starts with Pikemen (P), a Light Gun (L), Musketeers (S), a heavy Cannon (A) and Cavalry (C). They form a triangle: Pikemen with Defend (the pike hedge) reflect a front charge back at the cavalry; Musketeers outrange Pikemen and punish cavalry; cavalry flank and charge the Musketeers' sides and rear and can spike the cannon.
