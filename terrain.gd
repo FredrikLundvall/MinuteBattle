@@ -13,7 +13,7 @@ const TYPES := {
 	"wall": {
 		"label": "Wall",
 		"blocks_move": true,
-		"hp": 15,
+		"hp": 5,
 		"color": Color(0.30, 0.32, 0.31),
 		"edge": Color(0.62, 0.65, 0.61),
 		"glyph": "X",

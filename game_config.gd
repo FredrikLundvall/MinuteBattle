@@ -21,11 +21,13 @@ const HOME_Y := {"player": 290.0, "enemy": 10.0}
 
 # Every unit is a circle of this radius. Two units may not overlap.
 const UNIT_RADIUS := 4.5
+# Units squeeze through terrain in a half-size formation, so terrain checks use this smaller radius.
+const UNIT_TERRAIN_RADIUS := UNIT_RADIUS * 0.5
 const WALL_THICKNESS := 8.0
 # A breaching hit weakens a circle of this radius along the wall; overlapping circles add up.
 const WALL_DAMAGE_RADIUS := 8.0
 # Half-width of the gap a hole opens in a wall.
-const WALL_HOLE_RADIUS := 6.0
+const WALL_HOLE_RADIUS := 7.0
 
 # Each side may give orders to this many units per round (the rest hold position).
 const COMMAND_POINTS := 4

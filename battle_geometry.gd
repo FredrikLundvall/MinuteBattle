@@ -157,32 +157,32 @@ static func feature_at(point: Vector2, terrain: Array) -> int:
 
 # A unit centred here stays clear of every wall and water body.
 static func position_clear(point: Vector2, terrain: Array) -> bool:
-	if not inside_board(point, GameConfig.UNIT_RADIUS):
+	if not inside_board(point, GameConfig.UNIT_TERRAIN_RADIUS):
 		return false
-	var clearance := GameConfig.UNIT_RADIUS + GameConfig.WALL_THICKNESS * 0.5
+	var clearance := GameConfig.UNIT_TERRAIN_RADIUS + GameConfig.WALL_THICKNESS * 0.5
 	for feature in terrain:
 		match feature["type"]:
 			"wall":
 				if segment_point_distance(feature["a"], feature["b"], point) < clearance:
 					return false
 			"water":
-				if feature["rect"].grow(GameConfig.UNIT_RADIUS).has_point(point):
+				if feature["rect"].grow(GameConfig.UNIT_TERRAIN_RADIUS).has_point(point):
 					return false
 	return true
 
 
 # A straight move or charge from origin to destination that a unit's footprint can sweep without hitting terrain.
 static func path_clear(origin: Vector2, destination: Vector2, terrain: Array) -> bool:
-	if not inside_board(destination, GameConfig.UNIT_RADIUS):
+	if not inside_board(destination, GameConfig.UNIT_TERRAIN_RADIUS):
 		return false
-	var clearance := GameConfig.UNIT_RADIUS + GameConfig.WALL_THICKNESS * 0.5
+	var clearance := GameConfig.UNIT_TERRAIN_RADIUS + GameConfig.WALL_THICKNESS * 0.5
 	for feature in terrain:
 		match feature["type"]:
 			"wall":
 				if segment_segment_distance(origin, destination, feature["a"], feature["b"]) < clearance:
 					return false
 			"water":
-				if segment_hits_rect(origin, destination, feature["rect"].grow(GameConfig.UNIT_RADIUS)):
+				if segment_hits_rect(origin, destination, feature["rect"].grow(GameConfig.UNIT_TERRAIN_RADIUS)):
 					return false
 	return true
 
@@ -248,12 +248,12 @@ static func _avoidance_points(feature: Dictionary) -> Array[Vector2]:
 	var points: Array[Vector2] = []
 	match feature["type"]:
 		"wall":
-			var radius := GameConfig.UNIT_RADIUS + GameConfig.WALL_THICKNESS * 0.5 + 1.0
+			var radius := GameConfig.UNIT_TERRAIN_RADIUS + GameConfig.WALL_THICKNESS * 0.5 + 1.0
 			for end: Vector2 in [feature["a"], feature["b"]]:
 				for step in range(8):
 					points.append(end + Vector2.from_angle(TAU * step / 8.0) * radius)
 		"water":
-			var grown: Rect2 = feature["rect"].grow(GameConfig.UNIT_RADIUS + 1.0)
+			var grown: Rect2 = feature["rect"].grow(GameConfig.UNIT_TERRAIN_RADIUS + 1.0)
 			points.append(grown.position)
 			points.append(Vector2(grown.end.x, grown.position.y))
 			points.append(grown.end)

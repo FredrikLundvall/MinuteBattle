@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_smoke_ages_and_clears()
 	_test_smoke_drifts_with_wind()
 	_test_overlapping_wall_damage_opens_hole()
+	_test_units_pass_through_wall_gap()
 	_test_red_plan_depends_only_on_snapshot()
 	print("Battle rule tests finished with %d failure(s)." % failures)
 	quit(1 if failures > 0 else 0)
@@ -239,6 +240,15 @@ func _wall_features(terrain: Array) -> Array:
 		if feature["type"] == "wall":
 			walls.append(feature)
 	return walls
+
+
+func _test_units_pass_through_wall_gap() -> void:
+	var terrain: Array = [
+		Terrain.make_wall(Vector2(100, 100), Vector2(143, 100)),
+		Terrain.make_wall(Vector2(157, 100), Vector2(200, 100)),
+	]
+	_check(BattleGeometry.path_clear(Vector2(150, 80), Vector2(150, 120), terrain), "a half-size unit passes straight through a 14 m gap")
+	_check(not BattleGeometry.path_clear(Vector2(100, 80), Vector2(100, 120), [Terrain.make_wall(Vector2(100, 100), Vector2(200, 100))]), "a solid wall still blocks")
 
 
 func _smoke_features(terrain: Array) -> Array:
