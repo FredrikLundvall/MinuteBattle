@@ -63,14 +63,19 @@ func _draw_unit_menu(font: Font) -> void:
 		_text(font, item_rect.position + Vector2(10, 20), str(item["label"]), 14, INK if enabled else Color(0.45, 0.48, 0.5))
 
 
-# Wind arrow in the board corner; it points where smoke drifts.
+# Wind arrow in the board corner, drawn over fog; it points where smoke drifts.
 func _draw_wind(font: Font) -> void:
-	var center := BOARD_ORIGIN + Vector2(40, 40)
 	var speed := _game.wind.length()
-	var tip := center + _game.wind.normalized() * (18.0 + 14.0 * speed / GameConfig.WIND_MAX_SPEED)
-	_game.draw_line(center, tip, INK, 2.0)
-	_game.draw_circle(tip, 3.0, INK)
-	_text(font, BOARD_ORIGIN + Vector2(10, 78), "Wind %.1f m/s" % speed, 13, INK)
+	var direction := _game.wind.normalized()
+	var start := BOARD_ORIGIN + Vector2(40, 40)
+	var length := 40.0
+	var tip := start + direction * length
+	var side := direction.orthogonal()
+	var head := PackedVector2Array([tip, tip - direction * 10.0 + side * 6.0, tip - direction * 10.0 - side * 6.0])
+	_game.draw_line(start, tip - direction * 8.0, Color(0.08, 0.10, 0.12), 4.0)
+	_game.draw_line(start, tip - direction * 8.0, INK, 2.0)
+	_game.draw_colored_polygon(head, INK)
+	_text(font, BOARD_ORIGIN + Vector2(10, 82), "Wind %.1f m/s" % speed, 13, INK)
 
 
 func _draw_board(font: Font) -> void:
@@ -95,8 +100,8 @@ func _draw_board(font: Font) -> void:
 	_draw_reach(hovered, 0.5)
 	_draw_reach(selected, 1.0)
 	_draw_terrain(font)
-	_draw_wind(font)
 	_draw_fog()
+	_draw_wind(font)
 	_draw_order_markers(font)
 
 	for unit in _game.units:

@@ -110,6 +110,7 @@ func _start_battle() -> void:
 # Re-rolls the terrain during deployment only; units keep their deployed positions.
 func _new_location() -> void:
 	_generate_terrain()
+	_roll_wind()
 	_prepare_enemy_plan()
 	status_text = "New location generated. Deploy your units, then Start Battle."
 	_refresh_visibility()
