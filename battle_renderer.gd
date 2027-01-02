@@ -456,7 +456,7 @@ func _draw_rules_overlay(font: Font) -> void:
 	_text(font, Vector2(126, 267), "Units are 9 m discs and cannot overlap. Walls and water block movement and charges; walls and forest block sight.", 15, INK)
 	_text(font, Vector2(126, 303), "FACING AND FIRE", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 329), "The arrow is facing. Attacks need range and a 90-degree arc (45 either side). Moves face the direction walked;", 15, INK)
-	_text(font, Vector2(126, 352), "a flank march covers half range and keeps facing. Rotate turns to any angle, in place (also in deployment: right-drag a unit).", 15, INK)
+	_text(font, Vector2(126, 352), "a flank march covers half range and keeps facing. Rotate turns to any angle, in place (also in deployment: click a unit, choose Rotate, then click a spot).", 15, INK)
 	_text(font, Vector2(126, 389), "CAVALRY", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 415), "Charge range is 3/4 of Move (60 m) and must stay in the forward firing arc. Impacts: front x1, side x2, rear x3.", 15, INK)
 	_text(font, Vector2(126, 438), "Only flank or rear kills let cavalry carry on. Pikemen's front Defend (hedge) reflects charge damage.", 15, INK)

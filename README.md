@@ -42,7 +42,7 @@ Each side gives orders to at most 4 units per round (command points). Click one 
 - **Charge:** cavalry only. A straight charge within 60 m and the forward firing arc. Its route must not cross walls or water.
 - **Defend:** pikemen only. Reduces damage taken by 1 and reflects front charge damage.
 - **Overwatch:** ranged units fire once at the first enemy that enters their range, firing arc and sight during the round.
-- **Rotate:** turn to face any chosen spot on the board, at any angle (click the spot after choosing Rotate). Rotations do not move the unit. Before the battle starts, right-drag a blue unit to turn it.
+- **Rotate:** turn to face any chosen spot on the board, at any angle (click the spot after choosing Rotate). Rotations do not move the unit. Before the battle starts, the same applies: click a blue unit, choose Rotate, then click a spot.
 - **Hold (menu):** removes the unit's order and frees its command point.
 
 A unit that receives no order stays where it is.

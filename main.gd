@@ -57,8 +57,9 @@ var fog_texture: ImageTexture = null
 var deploying := false
 var drag_unit_id := ""
 var drag_mouse := Vector2.ZERO
-# Blue unit being turned with a right-drag during deployment.
-var rotate_unit_id := ""
+var drag_press := Vector2.ZERO
+# A press and release closer than this during deployment counts as a click (selects the unit) rather than a drag.
+const DEPLOY_CLICK_DISTANCE := 6.0
 var _renderer: BattleRenderer
 
 
@@ -101,7 +102,7 @@ func _start_battle() -> void:
 	army_morale = {"player": ARMY_MORALE, "enemy": ARMY_MORALE}
 	deploying = true
 	drag_unit_id = ""
-	status_text = "Deployment: drag your blue units within the blue zone, right-drag to turn them, then Start Battle."
+	status_text = "Deployment: drag your blue units within the blue zone, click one and choose Rotate to turn it, then Start Battle."
 	_refresh_visibility()
 	_prepare_enemy_plan()
 	queue_redraw()
@@ -143,9 +144,20 @@ func _drop_deployed_unit(unit_id: String, point: Vector2) -> void:
 	_refresh_visibility()
 
 
+func _select_deployed_unit(unit_id: String) -> void:
+	var unit := _unit_by_id(unit_id)
+	if unit.is_empty():
+		return
+	selected_unit_id = unit_id
+	action_mode = ""
+	_open_unit_menu(unit)
+	status_text = "%s selected. Choose Rotate, then click a spot to face it." % unit["kind"]
+
+
 func _turn_deployed_unit_towards(unit_id: String, point: Vector2) -> void:
 	var unit := _unit_by_id(unit_id)
 	if unit.is_empty() or point.distance_to(unit["pos"]) < 1.0:
+		status_text = "Click a spot away from the unit to face it."
 		return
 	unit["facing"] = BattleGeometry.facing_toward(unit["pos"], point)
 	_refresh_visibility()
@@ -264,10 +276,6 @@ func _gui_input(event: InputEvent) -> void:
 			drag_mouse = event.position
 			queue_redraw()
 			return
-		if deploying and not rotate_unit_id.is_empty():
-			_turn_deployed_unit_towards(rotate_unit_id, _point_from_position(event.position))
-			queue_redraw()
-			return
 		var hovered_id := ""
 		if _board_rect().has_point(event.position):
 			var hovered_unit := _unit_at(_point_from_position(event.position))
@@ -277,34 +285,38 @@ func _gui_input(event: InputEvent) -> void:
 			hovered_unit_id = hovered_id
 			queue_redraw()
 		return
-	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and not rotate_unit_id.is_empty():
-		rotate_unit_id = ""
-		status_text = "Deployment: drag units to place them, right-drag to turn them."
-		queue_redraw()
-		return
 	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not drag_unit_id.is_empty():
-		var drop := _point_from_position(event.position) if _board_rect().has_point(event.position) else Vector2(-1000.0, -1000.0)
-		_drop_deployed_unit(drag_unit_id, drop)
+		var released_id := drag_unit_id
 		drag_unit_id = ""
+		if event.position.distance_to(drag_press) < DEPLOY_CLICK_DISTANCE:
+			_select_deployed_unit(released_id)
+		else:
+			var drop := _point_from_position(event.position) if _board_rect().has_point(event.position) else Vector2(-1000.0, -1000.0)
+			_drop_deployed_unit(released_id, drop)
 		queue_redraw()
 		return
 	if not event is InputEventMouseButton or not event.pressed:
 		return
-	if deploying and event.button_index == MOUSE_BUTTON_LEFT and _board_rect().has_point(event.position):
-		var grabbed := _unit_at(_point_from_position(event.position))
-		if not grabbed.is_empty() and grabbed["team"] == "player":
-			drag_unit_id = grabbed["id"]
-			drag_mouse = event.position
-			status_text = "Drop %s inside the blue zone." % grabbed["kind"]
+	if deploying and event.button_index == MOUSE_BUTTON_LEFT:
+		var menu_index := _menu_item_at(event.position) if _menu_visible() else -1
+		if menu_index >= 0:
+			_activate_menu_item(menu_items[menu_index])
 			queue_redraw()
 			return
-	if deploying and event.button_index == MOUSE_BUTTON_RIGHT and _board_rect().has_point(event.position):
-		var turned := _unit_at(_point_from_position(event.position))
-		if not turned.is_empty() and turned["team"] == "player":
-			rotate_unit_id = turned["id"]
-			_turn_deployed_unit_towards(rotate_unit_id, _point_from_position(event.position))
-			queue_redraw()
-			return
+		if _board_rect().has_point(event.position):
+			menu_unit_id = ""
+			if action_mode == "rotate":
+				_turn_deployed_unit_towards(selected_unit_id, _point_from_position(event.position))
+				action_mode = ""
+				queue_redraw()
+				return
+			var grabbed := _unit_at(_point_from_position(event.position))
+			if not grabbed.is_empty() and grabbed["team"] == "player":
+				drag_unit_id = grabbed["id"]
+				drag_press = event.position
+				drag_mouse = event.position
+				queue_redraw()
+				return
 	if _battle_log_rect().has_point(event.position - PANEL_OFFSET):
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			battle_log_scroll = mini(battle_log_scroll + 1, maxi(0, battle_log.size() - BATTLE_LOG_VISIBLE_LINES))
@@ -411,6 +423,8 @@ func _build_unit_menu(unit: Dictionary) -> Array[Dictionary]:
 	var blocked_reason := _unit_menu_blocked_reason(unit)
 	var items: Array[Dictionary] = []
 	for action_id in UnitTypes.stat(unit, "actions"):
+		if deploying and action_id != "rotate":
+			continue
 		var reason := blocked_reason
 		if action_id == "hold" and not player_orders.has(unit["id"]):
 			reason = "This unit has no order to hold."
