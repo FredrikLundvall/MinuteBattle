@@ -133,7 +133,7 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 
 		if not in_range_targets.is_empty():
 			var target: Dictionary = in_range_targets[rng.randi_range(0, in_range_targets.size() - 1)]
-			result[enemy["id"]] = rotation_toward(enemy, target["pos"], rng)
+			result[enemy["id"]] = rotation_toward(enemy, target["pos"])
 			continue
 
 		var best_point: Vector2 = enemy["pos"]
@@ -149,9 +149,8 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 		elif UnitTypes.stat(enemy, "ai_idle") == "defend" and BattleRules.can_defend(enemy):
 			var threatened := _threat_level(enemy, enemy["pos"], player_units, terrain) > 0.0
 			var in_objective: bool = enemy["pos"].distance_to(objective) <= GameConfig.OBJECTIVE_RADIUS
-			result[enemy["id"]] = BattleOrder.simple(
-				BattleOrder.Kind.DEFEND if threatened or in_objective else BattleOrder.Kind.ROTATE_CW
-			)
+			result[enemy["id"]] = BattleOrder.simple(BattleOrder.Kind.DEFEND) if threatened or in_objective \
+				else BattleOrder.rotate_to(enemy["facing"] + PI / 2.0)
 		else:
 			var focus: Vector2 = objective
 			if not player_units.is_empty():
@@ -160,7 +159,7 @@ static func generate_orders(round_start: Array[Dictionary], context: Dictionary)
 					if enemy["pos"].distance_to(player["pos"]) < enemy["pos"].distance_to(closest["pos"]):
 						closest = player
 				focus = closest["pos"]
-			result[enemy["id"]] = rotation_toward(enemy, focus, rng)
+			result[enemy["id"]] = rotation_toward(enemy, focus)
 	return BattleRules.limit_orders(result, command_cap(round_start, context["command_points"]), rng)
 
 
@@ -212,24 +211,9 @@ static func _best_ground_target(
 	return best
 
 
-# Orders the rotation that points the unit's facing closest to the target.
-static func rotation_toward(unit: Dictionary, target_pos: Vector2, rng: RandomNumberGenerator) -> BattleOrder:
-	var best_kinds: Array[BattleOrder.Kind] = []
-	var best_error := INF
-	var bearing: float = (target_pos - unit["pos"]).angle()
-	for candidate in [BattleOrder.Kind.ROTATE_CW, BattleOrder.Kind.ROTATE_CCW, BattleOrder.Kind.ROTATE_180]:
-		if not BattleRules.allows_order(unit, candidate):
-			continue
-		var facing := BattleGeometry.facing_after_rotation(unit["facing"], candidate)
-		var error := absf(angle_difference(facing, bearing))
-		if error < best_error - 0.0001:
-			best_error = error
-			best_kinds = [candidate]
-		elif absf(error - best_error) <= 0.0001:
-			best_kinds.append(candidate)
-	if best_kinds.is_empty():
-		return BattleOrder.new()
-	return BattleOrder.simple(best_kinds[rng.randi_range(0, best_kinds.size() - 1)])
+# Orders the unit to turn to face the target.
+static func rotation_toward(unit: Dictionary, target_pos: Vector2) -> BattleOrder:
+	return BattleOrder.rotate_to(BattleGeometry.facing_toward(unit["pos"], target_pos))
 
 
 # Damage and penalty of charging a target from the charger's position, with the impact side.

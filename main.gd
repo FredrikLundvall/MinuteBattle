@@ -48,6 +48,8 @@ var result_reason := ""
 var show_rules := false
 var random := RandomNumberGenerator.new()
 var army_morale: Dictionary = {"player": ARMY_MORALE, "enemy": ARMY_MORALE}
+# Wind velocity in metres per second, rolled at the start of each battle.
+var wind := Vector2.ZERO
 var visible_enemy_ids: Dictionary = {}
 # Blue's cached fog overlay (see BattleVisibility.fog_texture), rebuilt in _refresh_visibility().
 var fog_texture: ImageTexture = null
@@ -55,6 +57,8 @@ var fog_texture: ImageTexture = null
 var deploying := false
 var drag_unit_id := ""
 var drag_mouse := Vector2.ZERO
+# Blue unit being turned with a right-drag during deployment.
+var rotate_unit_id := ""
 var _renderer: BattleRenderer
 
 
@@ -92,11 +96,12 @@ func _start_battle() -> void:
 	result_reason = ""
 	units = GameConfig.spawn_units()
 	_generate_terrain()
+	_roll_wind()
 	EnemyAI.tactical_deployment(units, terrain, GameConfig.DEPLOYMENT_ZONES["enemy"], OBJECTIVE_POS)
 	army_morale = {"player": ARMY_MORALE, "enemy": ARMY_MORALE}
 	deploying = true
 	drag_unit_id = ""
-	status_text = "Deployment: drag your blue units within the blue zone, then Start Battle."
+	status_text = "Deployment: drag your blue units within the blue zone, right-drag to turn them, then Start Battle."
 	_refresh_visibility()
 	_prepare_enemy_plan()
 	queue_redraw()
@@ -137,6 +142,15 @@ func _drop_deployed_unit(unit_id: String, point: Vector2) -> void:
 	_refresh_visibility()
 
 
+func _turn_deployed_unit_towards(unit_id: String, point: Vector2) -> void:
+	var unit := _unit_by_id(unit_id)
+	if unit.is_empty() or point.distance_to(unit["pos"]) < 1.0:
+		return
+	unit["facing"] = BattleGeometry.facing_toward(unit["pos"], point)
+	_refresh_visibility()
+	status_text = "%s turned to %s." % [unit["kind"], BattleGeometry.facing_name(unit["facing"])]
+
+
 func _refresh_visibility() -> void:
 	visible_enemy_ids = BattleVisibility.visible_enemy_ids(units, "player", terrain)
 	fog_texture = BattleVisibility.fog_texture(units, "player", terrain)
@@ -158,6 +172,12 @@ func _command_cap() -> int:
 
 # Features are placed at random in GameConfig.TERRAIN_GENERATION order, kept clear of the objective,
 # the starting units and each other.
+func _roll_wind() -> void:
+	var direction := Vector2.from_angle(random.randf() * TAU)
+	var speed := lerpf(GameConfig.WIND_MIN_SPEED, GameConfig.WIND_MAX_SPEED, random.randf())
+	wind = direction * speed
+
+
 func _generate_terrain() -> void:
 	terrain.clear()
 	for spec in GameConfig.TERRAIN_GENERATION:
@@ -243,6 +263,10 @@ func _gui_input(event: InputEvent) -> void:
 			drag_mouse = event.position
 			queue_redraw()
 			return
+		if deploying and not rotate_unit_id.is_empty():
+			_turn_deployed_unit_towards(rotate_unit_id, _point_from_position(event.position))
+			queue_redraw()
+			return
 		var hovered_id := ""
 		if _board_rect().has_point(event.position):
 			var hovered_unit := _unit_at(_point_from_position(event.position))
@@ -251,6 +275,11 @@ func _gui_input(event: InputEvent) -> void:
 		if hovered_unit_id != hovered_id:
 			hovered_unit_id = hovered_id
 			queue_redraw()
+		return
+	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and not rotate_unit_id.is_empty():
+		rotate_unit_id = ""
+		status_text = "Deployment: drag units to place them, right-drag to turn them."
+		queue_redraw()
 		return
 	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not drag_unit_id.is_empty():
 		var drop := _point_from_position(event.position) if _board_rect().has_point(event.position) else Vector2(-1000.0, -1000.0)
@@ -266,6 +295,13 @@ func _gui_input(event: InputEvent) -> void:
 			drag_unit_id = grabbed["id"]
 			drag_mouse = event.position
 			status_text = "Drop %s inside the blue zone." % grabbed["kind"]
+			queue_redraw()
+			return
+	if deploying and event.button_index == MOUSE_BUTTON_RIGHT and _board_rect().has_point(event.position):
+		var turned := _unit_at(_point_from_position(event.position))
+		if not turned.is_empty() and turned["team"] == "player":
+			rotate_unit_id = turned["id"]
+			_turn_deployed_unit_towards(rotate_unit_id, _point_from_position(event.position))
 			queue_redraw()
 			return
 	if _battle_log_rect().has_point(event.position - PANEL_OFFSET):
@@ -514,6 +550,15 @@ func _handle_board_click(point: Vector2) -> void:
 		elif _set_player_order(selected_unit_id, BattleOrder.move_to(point, keep_facing)):
 			status_text = "%s will %s to %s." % [selected["kind"], "flank-march" if keep_facing else "move", BattleGeometry.point_name(point)]
 			action_mode = ""
+	elif action_mode == "rotate":
+		var turner := _unit_by_id(selected_unit_id)
+		if turner.is_empty():
+			action_mode = ""
+		elif point.distance_to(turner["pos"]) < 1.0:
+			status_text = "Click a spot away from the unit to face it."
+		elif _set_player_order(selected_unit_id, BattleOrder.rotate_to(BattleGeometry.facing_toward(turner["pos"], point))):
+			status_text = "%s will turn to face %s." % [turner["kind"], BattleGeometry.facing_name(BattleGeometry.facing_toward(turner["pos"], point))]
+			action_mode = ""
 	elif action_mode == "attack":
 		var attacker := _unit_by_id(selected_unit_id)
 		if clicked.is_empty() and not attacker.is_empty() and BattleRules.can_fire_at_point(attacker, point, units, terrain):
@@ -566,7 +611,7 @@ func _resolve_locked_round() -> void:
 	var result: Dictionary = BATTLE_RESOLUTION.resolve(
 		round_start_snapshot, locked_player_orders, locked_enemy_orders,
 		terrain, OBJECTIVE_POS, OBJECTIVE_ROUNDS_TO_WIN,
-		player_objective_rounds, enemy_objective_rounds, army_morale
+		player_objective_rounds, enemy_objective_rounds, army_morale, wind
 	)
 	units = result["units"]
 	terrain = result["terrain"]
@@ -755,7 +800,7 @@ func _unit_action_preview(unit: Dictionary) -> PackedStringArray:
 	))
 	if BattleRules.can_charge(unit):
 		lines.append("Charge (%d): %s" % [charge_cells.size(), _format_point_examples(charge_cells)])
-	lines.append("Turn: 90 CW / CCW%s" % (" / 180" if UnitTypes.has_action(unit, "rotate_180") else ""))
+	lines.append("Turn: any angle (click a spot to face it)")
 	lines.append("Defend: %s" % ("available" if actions["can_defend"] else "unavailable"))
 	if BattleRules.needs_reload(unit):
 		lines.append("Fire: %s" % ("SPIKED - cannot fire" if BattleRules.is_spiked(unit) else "RELOADING - %d round(s) left, cannot fire" % BattleRules.reload_left(unit) if BattleRules.is_reloading(unit) else "loaded; range %d-%d m, %d damage%s" % [
@@ -809,12 +854,8 @@ func _order_description(order: BattleOrder, unit: Dictionary) -> String:
 			return "Defend"
 		BattleOrder.Kind.OVERWATCH:
 			return "Overwatch"
-		BattleOrder.Kind.ROTATE_CW:
-			return "Rotate CW -> %s" % BattleGeometry.facing_name(BattleGeometry.facing_after_rotation(unit["facing"], order.kind))
-		BattleOrder.Kind.ROTATE_CCW:
-			return "Rotate CCW -> %s" % BattleGeometry.facing_name(BattleGeometry.facing_after_rotation(unit["facing"], order.kind))
-		BattleOrder.Kind.ROTATE_180:
-			return "Rotate 180 -> %s" % BattleGeometry.facing_name(BattleGeometry.facing_after_rotation(unit["facing"], order.kind))
+		BattleOrder.Kind.ROTATE:
+			return "Rotate -> %s" % BattleGeometry.facing_name(order.facing)
 		BattleOrder.Kind.CHARGE:
 			return "Charge to %s" % BattleGeometry.point_name(order.target)
 	return "Hold (no order)"

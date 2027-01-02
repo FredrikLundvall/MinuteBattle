@@ -20,8 +20,10 @@ func _initialize() -> void:
 	_test_pike_defend_reflects_charge()
 	_test_penetrating_cannon_shot()
 	_test_overwatch_fires_during_movement()
+	_test_free_rotation_turns_to_any_angle()
 	_test_forest_blocks_sight_from_depth()
 	_test_smoke_ages_and_clears()
+	_test_smoke_drifts_with_wind()
 	_test_overlapping_wall_damage_opens_hole()
 	_test_red_plan_depends_only_on_snapshot()
 	print("Battle rule tests finished with %d failure(s)." % failures)
@@ -151,6 +153,15 @@ func _test_penetrating_cannon_shot() -> void:
 	_check(BattleRules.unit_by_id(result["units"], "r4")["hp"] == 4, "penetration stops after three units")
 
 
+func _test_free_rotation_turns_to_any_angle() -> void:
+	var units: Array[Dictionary] = [
+		_unit("b_cav", "player", "Cavalry", Vector2(100, 100), 0.0),
+	]
+	var result := _resolve(units, {"b_cav": BattleOrder.rotate_to(2.0)}, {}, [])
+	_check(is_equal_approx(BattleRules.unit_by_id(result["units"], "b_cav")["facing"], 2.0), "a rotate order turns the unit to the chosen angle in one round")
+	_check(BattleRules.unit_by_id(result["units"], "b_cav")["pos"].is_equal_approx(Vector2(100, 100)), "rotating does not move the unit")
+
+
 func _test_overwatch_fires_during_movement() -> void:
 	var units: Array[Dictionary] = [
 		_unit("r_musk", "enemy", "Musketeers", Vector2(150, 100), PI / 2.0),
@@ -186,6 +197,16 @@ func _test_smoke_ages_and_clears() -> void:
 	_check(not smoke.is_empty() and smoke[0]["rounds_left"] == 1, "smoke thins after one round")
 	var third := _resolve(second["units"], {}, {}, second["terrain"])
 	_check(_smoke_features(third["terrain"]).is_empty(), "smoke clears after two rounds")
+
+
+func _test_smoke_drifts_with_wind() -> void:
+	var units: Array[Dictionary] = [_unit("b_pike", "player", "Pikemen", Vector2(20, 280), 0.0)]
+	var wind := Vector2(0.5, 0.0)
+	var terrain: Array = [Terrain.make_smoke(Vector2(50, 50), GameConfig.SMOKE_ROUNDS)]
+	var result := Resolution.resolve(units, {}, {}, terrain, GameConfig.OBJECTIVE_POS, 4, 0, 0, {}, wind)
+	var smoke := _smoke_features(result["terrain"])
+	var expected := Vector2(50, 50) + wind * GameConfig.ROUND_SECONDS
+	_check(smoke.size() == 1 and smoke[0]["center"].is_equal_approx(expected), "smoke drifts with the wind each round")
 
 
 func _test_overlapping_wall_damage_opens_hole() -> void:

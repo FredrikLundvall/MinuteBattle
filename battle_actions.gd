@@ -141,17 +141,12 @@ static func enumerate_unit_actions(unit: Dictionary, units: Array, terrain: Arra
 		if can_charge_to(unit, stop, terrain):
 			charge_cells.append(stop)
 
-	var rotations: Array[BattleOrder.Kind] = []
-	for kind in [BattleOrder.Kind.ROTATE_CW, BattleOrder.Kind.ROTATE_CCW, BattleOrder.Kind.ROTATE_180]:
-		if BattleUnitStats.allows_order(unit, kind):
-			rotations.append(kind)
-
 	return {
 		"move_cells": move_cells,
 		"half_move_cells": half_move_cells,
 		"charge_cells": charge_cells,
 		"attack_targets": attack_targets,
 		"in_range_targets": in_range_targets,
-		"rotations": rotations,
+		"can_rotate": BattleUnitStats.allows_order(unit, BattleOrder.Kind.ROTATE),
 		"can_defend": BattleUnitStats.can_defend(unit),
 	}

@@ -11,7 +11,7 @@ extends RefCounted
 #   4. list its id in the "actions" of the unit types that may use it.
 #
 # Keys: label, order (BattleOrder.Kind), targeting ("point" pick a spot, "unit" pick a target unit,
-# "none" applies at once), hint (status text shown when chosen).
+# "facing" pick a spot the unit turns to face, "none" applies at once), hint (status text shown when chosen).
 const ACTIONS := {
 	"move": {
 		"label": "Move", "order": BattleOrder.Kind.MOVE, "targeting": "point",
@@ -33,17 +33,9 @@ const ACTIONS := {
 		"label": "Defend", "order": BattleOrder.Kind.DEFEND, "targeting": "none",
 		"hint": "will defend. Change its order before locking if needed.",
 	},
-	"rotate_cw": {
-		"label": "Rotate CW", "order": BattleOrder.Kind.ROTATE_CW, "targeting": "none",
-		"hint": "will rotate 90 degrees clockwise.",
-	},
-	"rotate_ccw": {
-		"label": "Rotate CCW", "order": BattleOrder.Kind.ROTATE_CCW, "targeting": "none",
-		"hint": "will rotate 90 degrees counterclockwise.",
-	},
-	"rotate_180": {
-		"label": "Rotate 180", "order": BattleOrder.Kind.ROTATE_180, "targeting": "none",
-		"hint": "will rotate 180 degrees.",
+	"rotate": {
+		"label": "Rotate", "order": BattleOrder.Kind.ROTATE, "targeting": "facing",
+		"hint": "Rotate: click a spot on the board to turn the unit to face it (any angle). Does not move the unit.",
 	},
 	"overwatch": {
 		"label": "Overwatch", "order": BattleOrder.Kind.OVERWATCH, "targeting": "none",
@@ -61,9 +53,7 @@ const ORDER_ACTION := {
 	BattleOrder.Kind.ATTACK: "attack",
 	BattleOrder.Kind.CHARGE: "charge",
 	BattleOrder.Kind.DEFEND: "defend",
-	BattleOrder.Kind.ROTATE_CW: "rotate_cw",
-	BattleOrder.Kind.ROTATE_CCW: "rotate_ccw",
-	BattleOrder.Kind.ROTATE_180: "rotate_180",
+	BattleOrder.Kind.ROTATE: "rotate",
 	BattleOrder.Kind.OVERWATCH: "overwatch",
 }
 

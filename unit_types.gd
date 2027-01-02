@@ -54,7 +54,7 @@ const DEFAULTS := {
 	"can_overrun": false,
 	"counter_charge": false,
 	"hedge": false,
-	"actions": ["move", "half_move", "attack", "rotate_cw", "rotate_ccw", "hold"],
+	"actions": ["move", "half_move", "attack", "rotate", "hold"],
 	"ai_charge_penalty": {"front": 0.0, "flank": 0.0, "loaded_only": false},
 	"ai_idle": "face_enemy",
 }
@@ -65,7 +65,7 @@ const TYPES := {
 		"short": "Pike",
 		"glyph": "P",
 		"hedge": true,
-		"actions": ["move", "half_move", "attack", "defend", "rotate_cw", "rotate_ccw", "hold"],
+		"actions": ["move", "half_move", "attack", "defend", "rotate", "hold"],
 		"ai_charge_penalty": {"front": 3.5, "flank": 1.2, "loaded_only": false},
 		"ai_idle": "defend",
 	},
@@ -76,7 +76,7 @@ const TYPES := {
 		"attack_range": 100.0,
 		"reloads": true,
 		"volley": true,
-		"actions": ["move", "half_move", "attack", "overwatch", "rotate_cw", "rotate_ccw", "hold"],
+		"actions": ["move", "half_move", "attack", "overwatch", "rotate", "hold"],
 		"ai_charge_penalty": {"front": 2.0, "flank": 0.0, "loaded_only": true},
 	},
 	"Cannon": {
@@ -94,7 +94,7 @@ const TYPES := {
 		"penetration_falloff": 1,
 		"breaches_walls": true,
 		"spikeable": true,
-		"actions": ["attack", "overwatch", "rotate_cw", "rotate_ccw", "hold"],
+		"actions": ["attack", "overwatch", "rotate", "hold"],
 	},
 	"LightGun": {
 		"label": "Light Gun",
@@ -108,7 +108,7 @@ const TYPES := {
 		"reloads": true,
 		"breaches_walls": true,
 		"spikeable": true,
-		"actions": ["move", "half_move", "attack", "overwatch", "rotate_cw", "rotate_ccw", "rotate_180", "hold"],
+		"actions": ["move", "half_move", "attack", "overwatch", "rotate", "hold"],
 	},
 	"Cavalry": {
 		"label": "Cavalry",
@@ -121,7 +121,7 @@ const TYPES := {
 		"can_overrun": true,
 		"counter_charge": true,
 		"spikes": true,
-		"actions": ["move", "half_move", "attack", "charge", "rotate_cw", "rotate_ccw", "rotate_180", "hold"],
+		"actions": ["move", "half_move", "attack", "charge", "rotate", "hold"],
 		"ai_charge_penalty": {"front": 2.5, "flank": 0.0, "loaded_only": false},
 	},
 }

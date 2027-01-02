@@ -16,12 +16,13 @@ static func resolve(
 	objective_rounds_to_win: int,
 	player_objective_rounds: int,
 	enemy_objective_rounds: int,
-	army_morale: Dictionary = {}
+	army_morale: Dictionary = {},
+	wind: Vector2 = Vector2.ZERO
 ) -> Dictionary:
 	var resolution := BattleResolution.new()
 	return resolution._resolve(
 		round_start, blue_orders, enemy_orders, terrain, objective,
-		objective_rounds_to_win, player_objective_rounds, enemy_objective_rounds, army_morale
+		objective_rounds_to_win, player_objective_rounds, enemy_objective_rounds, army_morale, wind
 	)
 
 
@@ -44,6 +45,8 @@ var _walkers: Dictionary = {}
 # Each unit's position at the round start and after every sub-step.
 var _history: Dictionary = {}
 var _new_smoke: Array[Vector2] = []
+# Wind velocity in metres per second; existing smoke drifts by this much over a round.
+var _wind := Vector2.ZERO
 var _wall_hits: Array[Dictionary] = []
 # Wall pieces shorter than this are dropped when a hole splits a wall.
 const MIN_WALL_PIECE := 2.0
@@ -58,10 +61,12 @@ func _resolve(
 	objective_rounds_to_win: int,
 	player_objective_rounds: int,
 	enemy_objective_rounds: int,
-	army_morale: Dictionary
+	army_morale: Dictionary,
+	wind: Vector2
 ) -> Dictionary:
 	_units = BattleRules.copy_units(round_start)
 	_terrain = terrain.duplicate(true)
+	_wind = wind
 	_objective = objective
 	_blue_orders = _orders_with_flight(round_start, blue_orders)
 	_enemy_orders = _orders_with_flight(round_start, enemy_orders)
@@ -182,12 +187,10 @@ func _apply_reload_countdown() -> void:
 func _apply_rotations(round_start: Array[Dictionary]) -> void:
 	for unit in round_start:
 		var order := BattleRules.order_for(unit, _blue_orders, _enemy_orders)
-		if order.kind not in [BattleOrder.Kind.ROTATE_CW, BattleOrder.Kind.ROTATE_CCW, BattleOrder.Kind.ROTATE_180]:
-			continue
-		if not BattleRules.allows_order(unit, order.kind):
+		if order.kind != BattleOrder.Kind.ROTATE:
 			continue
 		var rotating := BattleRules.unit_by_id(_units, unit["id"])
-		rotating["facing"] = BattleGeometry.facing_after_rotation(rotating["facing"], order.kind)
+		rotating["facing"] = order.facing
 		_log.append("%s at %s turned to %s." % [
 			BattleRules.unit_name(unit["id"], _units),
 			BattleGeometry.point_name(rotating["pos"]),
@@ -840,11 +843,12 @@ func _objective_controller() -> String:
 	return ""
 
 
-# Existing smoke ages first, so smoke created this round lasts through the next two resolutions.
+# Existing smoke ages and drifts with the wind first, so smoke created this round lasts through the next two resolutions.
 func _age_smoke() -> void:
 	var kept: Array = []
 	for feature in _terrain:
 		if feature["type"] == "smoke":
+			feature["center"] = feature["center"] + _wind * GameConfig.ROUND_SECONDS
 			feature["rounds_left"] = int(feature["rounds_left"]) - 1
 			if int(feature["rounds_left"]) <= 0:
 				continue

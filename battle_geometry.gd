@@ -18,15 +18,8 @@ static func facing_name(facing: float) -> String:
 	return names[posmod(roundi(wrapf(facing, 0.0, TAU) / (PI / 4.0)), 8)]
 
 
-static func facing_after_rotation(facing: float, order_kind: BattleOrder.Kind) -> float:
-	match order_kind:
-		BattleOrder.Kind.ROTATE_CW:
-			return wrapf(facing + PI / 2.0, -PI, PI)
-		BattleOrder.Kind.ROTATE_CCW:
-			return wrapf(facing - PI / 2.0, -PI, PI)
-		BattleOrder.Kind.ROTATE_180:
-			return wrapf(facing + PI, -PI, PI)
-	return facing
+static func facing_toward(origin: Vector2, point: Vector2) -> float:
+	return (point - origin).angle()
 
 
 static func in_field_of_fire(origin: Vector2, facing: float, target: Vector2) -> bool:

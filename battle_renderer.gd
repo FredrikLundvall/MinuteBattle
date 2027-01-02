@@ -63,6 +63,16 @@ func _draw_unit_menu(font: Font) -> void:
 		_text(font, item_rect.position + Vector2(10, 20), str(item["label"]), 14, INK if enabled else Color(0.45, 0.48, 0.5))
 
 
+# Wind arrow in the board corner; it points where smoke drifts.
+func _draw_wind(font: Font) -> void:
+	var center := BOARD_ORIGIN + Vector2(40, 40)
+	var speed := _game.wind.length()
+	var tip := center + _game.wind.normalized() * (18.0 + 14.0 * speed / GameConfig.WIND_MAX_SPEED)
+	_game.draw_line(center, tip, INK, 2.0)
+	_game.draw_circle(tip, 3.0, INK)
+	_text(font, BOARD_ORIGIN + Vector2(10, 78), "Wind %.1f m/s" % speed, 13, INK)
+
+
 func _draw_board(font: Font) -> void:
 	var selected := _game._unit_by_id(_game.selected_unit_id)
 	var hovered := _game._unit_by_id(_game.hovered_unit_id)
@@ -85,6 +95,7 @@ func _draw_board(font: Font) -> void:
 	_draw_reach(hovered, 0.5)
 	_draw_reach(selected, 1.0)
 	_draw_terrain(font)
+	_draw_wind(font)
 	_draw_fog()
 	_draw_order_markers(font)
 
@@ -161,7 +172,7 @@ func _draw_unit(font: Font, unit: Dictionary, selected: Dictionary) -> void:
 	_draw_facing(center, radius, _planned_facing(unit), team_color)
 	var rotation_order := _rotation_preview_order(unit)
 	if not rotation_order.is_empty():
-		_draw_turning_arrow(center, radius, unit["facing"], rotation_order.kind, team_color)
+		_draw_turning_arrow(center, radius, unit["facing"], rotation_order.facing, team_color)
 	if _unit_has_defend_shield(unit):
 		_draw_shield_icon(center + Vector2(radius, -radius), CREAM)
 	if _unit_has_attack_marker(unit):
@@ -230,12 +241,8 @@ func _draw_facing(center: Vector2, radius: float, facing: float, _team_color: Co
 	_game.draw_line(tip, back - side, CREAM, 2.0)
 
 
-func _draw_turning_arrow(center: Vector2, radius: float, facing: float, order_kind: BattleOrder.Kind, color: Color) -> void:
-	var sweep := PI / 2.0
-	if order_kind == BattleOrder.Kind.ROTATE_CCW:
-		sweep = -PI / 2.0
-	elif order_kind == BattleOrder.Kind.ROTATE_180:
-		sweep = PI
+func _draw_turning_arrow(center: Vector2, radius: float, facing: float, target_facing: float, color: Color) -> void:
+	var sweep := angle_difference(facing, target_facing)
 	var arc_radius := radius + 8.0
 	_game.draw_arc(center, arc_radius, facing, facing + sweep, 24, color, 2.5, true)
 	var tip := center + Vector2.from_angle(facing + sweep) * arc_radius
@@ -444,7 +451,7 @@ func _draw_rules_overlay(font: Font) -> void:
 	_text(font, Vector2(126, 267), "Units are 9 m discs and cannot overlap. Walls and water block movement and charges; walls and forest block sight.", 15, INK)
 	_text(font, Vector2(126, 303), "FACING AND FIRE", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 329), "The arrow is facing. Attacks need range and a 90-degree arc (45 either side). Moves face the direction walked;", 15, INK)
-	_text(font, Vector2(126, 352), "a flank march covers half range and keeps facing. Rotate turns 90 degrees (180 for light guns and cavalry).", 15, INK)
+	_text(font, Vector2(126, 352), "a flank march covers half range and keeps facing. Rotate turns to any angle, in place (also in deployment: right-drag a unit).", 15, INK)
 	_text(font, Vector2(126, 389), "CAVALRY", 16, Color(0.91, 0.84, 0.62))
 	_text(font, Vector2(126, 415), "Charge range is 3/4 of Move (60 m) and must stay in the forward firing arc. Impacts: front x1, side x2, rear x3.", 15, INK)
 	_text(font, Vector2(126, 438), "Only flank or rear kills let cavalry carry on. Pikemen's front Defend (hedge) reflects charge damage.", 15, INK)
@@ -626,7 +633,7 @@ func _planned_facing(unit: Dictionary) -> float:
 	var order := _rotation_preview_order(unit)
 	if order.is_empty():
 		return unit["facing"]
-	return BattleGeometry.facing_after_rotation(unit["facing"], order.kind)
+	return order.facing
 
 
 func _rotation_preview_order(unit: Dictionary) -> BattleOrder:
@@ -635,7 +642,7 @@ func _rotation_preview_order(unit: Dictionary) -> BattleOrder:
 		order = BattleRules.get_order(_game.player_orders, unit["id"])
 	elif _game.orders_locked or _game.inspected_unit_id == unit["id"]:
 		order = BattleRules.get_order(_game.locked_enemy_orders, unit["id"])
-	if order.kind in [BattleOrder.Kind.ROTATE_CW, BattleOrder.Kind.ROTATE_CCW, BattleOrder.Kind.ROTATE_180]:
+	if order.kind == BattleOrder.Kind.ROTATE:
 		return order
 	return BattleOrder.new()
 

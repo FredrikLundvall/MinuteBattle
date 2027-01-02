@@ -16,7 +16,7 @@ Open the project in Godot 4.8 and run the main scene (`main.tscn`). Press F11 or
 - **Walls** block movement, charges, sight and shots. Cannon and Light Gun fire can breach them: each breaching hit weakens an 8 m circle of the wall (drawn orange). Overlapping weakened circles add up, and once they reach the wall's 15 HP a hole opens at that point.
 - **Water** blocks movement and charges. It does not block sight or shots.
 - **Forest** does not block movement. It blocks sight, except for viewers and targets within 10 m of its edge.
-- **Smoke** is left by every shot and volley along the line of fire (spawned at 10, 20 and 30 m from the shooter). It blocks sight for two rounds but not movement or shots.
+- **Smoke** is left by every shot and volley along the line of fire (spawned at 10, 20 and 30 m from the shooter). It blocks sight for two rounds but not movement or shots. Each battle has a random **wind** (shown in the board corner); smoke drifts downwind every round.
 
 ## Scale and timing
 
@@ -28,7 +28,7 @@ One round is 15 seconds. Units are 9 m discs (radius 4.5 m). Movement is measure
 | Musketeers | 30 m | 100 m | Reload, defensive volley; cannot Defend; Overwatch |
 | Cannon (heavy) | 0 m | 30-200 m | Reload 3 rounds after firing, 5 damage, penetrates up to 3 units (-1 damage per unit after the first); breaches walls; cannot Defend or charge; spiked by cavalry; Overwatch |
 | Light Gun | 20 m | 20-110 m | Reload after firing, 2 damage; breaches walls; cannot Defend or charge; Overwatch |
-| Cavalry | 80 m | 12 m | Charge (60 m), 180 degree rotation |
+| Cavalry | 80 m | 12 m | Charge (60 m) |
 
 Units see 190 m with clear sight, in a 180-degree cone facing the way they are turned.
 
@@ -42,7 +42,7 @@ Each side gives orders to at most 4 units per round (command points). Click one 
 - **Charge:** cavalry only. A straight charge within 60 m and the forward firing arc. Its route must not cross walls or water.
 - **Defend:** pikemen only. Reduces damage taken by 1 and reflects front charge damage.
 - **Overwatch:** ranged units fire once at the first enemy that enters their range, firing arc and sight during the round.
-- **Rotate:** 90 degrees clockwise or counterclockwise (cavalry and light guns may also turn 180 degrees). Rotations do not move the unit.
+- **Rotate:** turn to face any chosen spot on the board, at any angle (click the spot after choosing Rotate). Rotations do not move the unit. Before the battle starts, right-drag a blue unit to turn it.
 - **Hold (menu):** removes the unit's order and frees its command point.
 
 A unit that receives no order stays where it is.
@@ -51,7 +51,7 @@ A unit that receives no order stays where it is.
 
 A round is simulated as 30 steps of 0.5 seconds:
 
-1. Rotations are applied first.
+1. Rotations are applied first (each turns the unit to its chosen facing).
 2. Units advance along their routes at their Move speed (Move / 15 m per second). Normal movers turn to face their direction of travel.
 3. Units that touch are resolved:
    - A charging cavalry hitting an enemy resolves a **charge impact**. Front (within 45 degrees of the target's facing) deals x1 damage, side (45-135 degrees) x2, rear (over 135 degrees) x3. A front charge into Defend is reflected back to the charger. A musketeer volley hits a front charge before impact if loaded. A front target that survives stops the charger touching it. A flank or rear kill lets the charger carry on along its route.

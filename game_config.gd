@@ -45,6 +45,9 @@ const FIRING_HALF_ARC := PI / 4.0
 const SMOKE_RADIUS := 15.0
 const SMOKE_ROUNDS := 2
 const SMOKE_SPAWN_DISTANCES := [10.0, 20.0, 30.0]
+# Each battle rolls a random wind direction and speed (m/s); existing smoke drifts with it every round.
+const WIND_MIN_SPEED := 0.3
+const WIND_MAX_SPEED := 1.5
 # Forest hides a target only from viewers and targets deeper than this from its edge.
 const FOREST_EDGE_SIGHT := 10.0
 
