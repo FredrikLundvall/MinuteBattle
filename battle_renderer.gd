@@ -182,6 +182,8 @@ func _draw_unit(font: Font, unit: Dictionary, selected: Dictionary) -> void:
 		_draw_shield_icon(center + Vector2(radius, -radius), CREAM)
 	if _unit_has_attack_marker(unit):
 		_draw_attack_icon(center + Vector2(-radius, -radius), Color(1.0, 0.66, 0.58, 0.85))
+	if _unit_has_overwatch(unit):
+		_draw_overwatch_icon(center + Vector2(radius, radius), Color(0.62, 0.82, 1.0, 0.95))
 	if _game.action_mode == "attack" and unit["team"] == "enemy" and not selected.is_empty() and BattleRules.can_attack_target(selected, unit, _game.terrain):
 		_game.draw_arc(center, radius + 10.0, 0.0, TAU, 32, Color(1.0, 0.84, 0.42, 0.95), 3.0)
 
@@ -256,6 +258,13 @@ func _draw_turning_arrow(center: Vector2, radius: float, facing: float, target_f
 	_game.draw_line(tip, tip - tangent * 7.0 - tangent.orthogonal() * 4.0, color, 2.5)
 
 
+func _draw_overwatch_icon(center: Vector2, color: Color) -> void:
+	_game.draw_circle(center, 8.0, Color(0.06, 0.10, 0.16, 0.88))
+	_game.draw_arc(center, 5.5, PI * 0.15, PI * 0.85, 12, color, 1.5)
+	_game.draw_arc(center + Vector2(0, -0.5), 5.5, PI * 1.15, PI * 1.85, 12, color, 1.5)
+	_game.draw_circle(center, 1.8, color)
+
+
 func _draw_shield_icon(center: Vector2, color: Color) -> void:
 	var outline := PackedVector2Array([
 		center + Vector2(-6, -7),
@@ -283,6 +292,14 @@ func _unit_has_defend_shield(unit: Dictionary) -> bool:
 	if _game.orders_locked or _game.inspected_unit_id == unit["id"]:
 		return BattleRules.get_order(_game.locked_enemy_orders, unit["id"]).kind == BattleOrder.Kind.DEFEND
 	return _game.previous_enemy_defenders.has(unit["id"])
+
+
+func _unit_has_overwatch(unit: Dictionary) -> bool:
+	if unit["team"] == "player":
+		return BattleRules.get_order(_game.player_orders, unit["id"]).kind == BattleOrder.Kind.OVERWATCH
+	if _game.orders_locked or _game.inspected_unit_id == unit["id"]:
+		return BattleRules.get_order(_game.locked_enemy_orders, unit["id"]).kind == BattleOrder.Kind.OVERWATCH
+	return false
 
 
 func _unit_has_attack_marker(unit: Dictionary) -> bool:
