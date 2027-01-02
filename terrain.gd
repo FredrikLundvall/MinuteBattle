@@ -7,13 +7,14 @@ extends RefCounted
 #            (overlapping circles add up; enough damage opens a hole, see BattleResolution)
 #   forest - "rect": Rect2; blocks sight only for viewers and targets deeper than 10 m inside it
 #   water  - "rect": Rect2; blocks movement and charges, not sight or shots
+#   mud    - "rect": Rect2; slows movement inside it (GameConfig.MUD_SPEED_FACTOR), blocks nothing
 #   smoke  - "center": circle of GameConfig.SMOKE_RADIUS; "rounds_left": rounds until it clears
 # To add a terrain type, add an entry here and teach BattleGeometry about its shape.
 const TYPES := {
 	"wall": {
 		"label": "Wall",
 		"blocks_move": true,
-		"hp": 5,
+		"hp": 15,
 		"color": Color(0.30, 0.32, 0.31),
 		"edge": Color(0.62, 0.65, 0.61),
 		"glyph": "X",
@@ -31,6 +32,13 @@ const TYPES := {
 		"color": Color(0.12, 0.24, 0.42),
 		"edge": Color(0.30, 0.50, 0.75),
 		"glyph": "~",
+	},
+	"mud": {
+		"label": "Mud",
+		"blocks_move": false,
+		"color": Color(0.36, 0.26, 0.16),
+		"edge": Color(0.55, 0.42, 0.28),
+		"glyph": "=",
 	},
 	"smoke": {
 		"label": "Smoke",

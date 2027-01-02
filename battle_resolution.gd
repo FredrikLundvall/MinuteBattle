@@ -255,7 +255,7 @@ func _advance_walkers(step_seconds: float) -> Dictionary:
 			continue
 		var path: Array[Vector2] = walker["path"]
 		var start: Vector2 = unit["pos"]
-		var remaining: float = float(walker["speed"]) * step_seconds
+		var remaining: float = float(walker["speed"]) * step_seconds * BattleGeometry.movement_factor_at(start, _terrain)
 		while remaining > 0.0 and walker["index"] < path.size():
 			var next_point: Vector2 = path[walker["index"]]
 			var to_next: Vector2 = next_point - unit["pos"]

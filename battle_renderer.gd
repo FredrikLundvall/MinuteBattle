@@ -206,7 +206,7 @@ func _draw_terrain(font: Font) -> void:
 				for spot in feature["damage_spots"]:
 					_game.draw_circle(BattleLayout.to_screen(spot["center"]), BattleLayout.metres_to_px(GameConfig.WALL_DAMAGE_RADIUS), Color(0.9, 0.45, 0.15, 0.35))
 				_text(font, (a + b) * 0.5 + Vector2(-10, -12), "%d HP" % Terrain.wall_remaining_hp(feature), 11, INK)
-			"forest", "water":
+			"forest", "water", "mud":
 				var rect := Rect2(BattleLayout.to_screen(feature["rect"].position), feature["rect"].size * BattleLayout.PX_PER_METRE)
 				_game.draw_rect(rect, definition["color"])
 				_game.draw_rect(rect, definition["edge"], false, 2.0)

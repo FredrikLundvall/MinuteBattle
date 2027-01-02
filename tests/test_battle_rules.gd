@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_overwatch_fires_during_movement()
 	_test_free_rotation_turns_to_any_angle()
 	_test_forest_blocks_sight_from_depth()
+	_test_mud_doubles_route_cost_without_blocking()
 	_test_smoke_ages_and_clears()
 	_test_smoke_drifts_with_wind()
 	_test_overlapping_wall_damage_opens_hole()
@@ -177,6 +178,14 @@ func _test_overwatch_fires_during_movement() -> void:
 	_check(BattleRules.unit_by_id(result["units"], "b_pike")["hp"] == 2, "overwatch shoots the enemy as it enters the sight and range")
 	_check("overwatch" in result["log"], "the overwatch shot is logged")
 
+
+func _test_mud_doubles_route_cost_without_blocking() -> void:
+	var mud: Array = [Terrain.make_area("mud", Rect2(100, 100, 50, 50))]
+	var start := Vector2(50, 125)
+	var goal := Vector2(200, 125)
+	var route: Array[Vector2] = BattleGeometry.walk_path(start, goal, mud)
+	_check(not route.is_empty(), "mud does not block movement")
+	_check(is_equal_approx(BattleGeometry.path_length(start, route, mud), 200.0), "mud stretch costs double")
 
 func _test_forest_blocks_sight_from_depth() -> void:
 	var forest: Array = [Terrain.make_area("forest", Rect2(100, 100, 60, 60))]

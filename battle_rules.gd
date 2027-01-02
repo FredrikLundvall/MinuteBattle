@@ -115,8 +115,8 @@ static func walk_path(origin: Vector2, destination: Vector2, terrain: Array) -> 
 	return BattleGeometry.walk_path(origin, destination, terrain)
 
 
-static func path_length(origin: Vector2, route: Array[Vector2]) -> float:
-	return BattleGeometry.path_length(origin, route)
+static func path_length(origin: Vector2, route: Array[Vector2], terrain: Array = []) -> float:
+	return BattleGeometry.path_length(origin, route, terrain)
 
 
 static func in_field_of_fire(origin: Vector2, facing: float, target: Vector2) -> bool:

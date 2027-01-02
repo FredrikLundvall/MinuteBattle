@@ -36,7 +36,7 @@ static func can_move_to(unit: Dictionary, point: Vector2, units: Array, terrain:
 	var route := BattleGeometry.walk_path(unit["pos"], point, terrain)
 	if route.is_empty():
 		return false
-	if BattleGeometry.path_length(unit["pos"], route) > BattleUnitStats.movement_range_for(unit, keep_facing) + 0.001:
+	if BattleGeometry.path_length(unit["pos"], route, terrain) > BattleUnitStats.movement_range_for(unit, keep_facing) + 0.001:
 		return false
 	return UnitTypes.stat(unit, "can_overrun") or not BattleUnitState.occupied(units, point, unit["id"])
 

@@ -558,7 +558,7 @@ func _handle_board_click(point: Vector2) -> void:
 			var route := BattleRules.walk_path(selected["pos"], point, terrain)
 			if route.is_empty():
 				status_text = "Terrain blocks every route to that spot."
-			elif BattleRules.path_length(selected["pos"], route) > BattleRules.movement_range_for(selected, keep_facing):
+			elif BattleRules.path_length(selected["pos"], route, terrain) > BattleRules.movement_range_for(selected, keep_facing):
 				status_text = "That spot is outside this unit's movement range (walking around obstacles counts)."
 			else:
 				status_text = "Choose an open spot; cavalry can target occupied spots."

@@ -87,7 +87,11 @@ const TERRAIN_GENERATION := [
 	{"type": "wall", "count": 2, "min_length": 40.0, "max_length": 100.0},
 	{"type": "forest", "count": 2, "min_size": 30.0, "max_size": 60.0},
 	{"type": "water", "count": 1, "min_size": 40.0, "max_size": 80.0},
+	{"type": "mud", "count": 2, "min_size": 30.0, "max_size": 50.0},
 ]
+
+# Movement speed multiplier for units standing in mud.
+const MUD_SPEED_FACTOR := 0.5
 
 
 static func in_deployment_zone(team: String, point: Vector2) -> bool:

@@ -146,7 +146,7 @@ static func feature_at(point: Vector2, terrain: Array) -> int:
 			"wall":
 				if segment_point_distance(feature["a"], feature["b"], point) <= GameConfig.WALL_THICKNESS * 0.5:
 					return index
-			"forest", "water":
+			"forest", "water", "mud":
 				if feature["rect"].has_point(point):
 					return index
 			"smoke":
@@ -235,11 +235,24 @@ static func walk_path(origin: Vector2, destination: Vector2, terrain: Array) -> 
 	return route
 
 
-static func path_length(origin: Vector2, route: Array[Vector2]) -> float:
+static func movement_factor_at(point: Vector2, terrain: Array) -> float:
+	for feature in terrain:
+		if feature["type"] == "mud" and feature["rect"].has_point(point):
+			return GameConfig.MUD_SPEED_FACTOR
+	return 1.0
+
+
+# Movement cost of a route in metres: distance walked, with each stretch in mud counting extra
+# (divided by the mud speed factor). Sampled every metre along each leg.
+static func path_length(origin: Vector2, route: Array[Vector2], terrain: Array = []) -> float:
 	var total := 0.0
 	var last := origin
 	for point in route:
-		total += last.distance_to(point)
+		var leg := last.distance_to(point)
+		var samples := maxi(1, ceili(leg))
+		for sample in range(samples):
+			var midpoint := last.lerp(point, (sample + 0.5) / samples)
+			total += (leg / samples) / movement_factor_at(midpoint, terrain)
 		last = point
 	return total
 

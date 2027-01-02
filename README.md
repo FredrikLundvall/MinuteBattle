@@ -12,9 +12,10 @@ Open the project in Godot 4.8 and run the main scene (`main.tscn`). Press F11 or
 - Before round 1, drag your blue units to any spot inside the blue zone. Units cannot overlap each other or terrain. Click **Start Battle** when ready. Before starting, **New Location** re-rolls the terrain while keeping your deployed units.
 - The objective is a 15 m radius circle at the centre. A side controls it when it has at least one unit (not routing) inside the circle and the opponent has none.
 - Win by defeating every enemy unit, or by controlling the objective for four consecutive rounds. The counter resets when the objective is empty or the opposing side controls it.
-- Every battle generates two walls (40-100 m long, 8 m thick, 15 HP), two forest patches (30-60 m) and one water body (40-80 m).
+- Every battle generates two walls (40-100 m long, 8 m thick, 15 HP), two forest patches (30-60 m), one water body (40-80 m) and two mud patches (30-50 m).
 - **Walls** block movement, charges, sight and shots. Cannon and Light Gun fire can breach them: each breaching hit weakens an 8 m circle of the wall (drawn orange). Overlapping weakened circles add up, and once they reach the wall's 15 HP a hole opens at that point.
 - **Water** blocks movement and charges. It does not block sight or shots.
+- **Mud** does not block anything, but units move at half speed inside it. Every metre walked in mud counts as two metres of movement.
 - **Forest** does not block movement. It blocks sight, except for viewers and targets within 10 m of its edge.
 - **Smoke** is left by every shot and volley along the line of fire (spawned at 10, 20 and 30 m from the shooter). It blocks sight for two rounds but not movement or shots. Each battle has a random **wind** (shown in the board corner); smoke drifts downwind every round.
 
