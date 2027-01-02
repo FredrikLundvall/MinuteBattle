@@ -30,7 +30,7 @@ One round is 15 seconds. Units are 9 m discs (radius 4.5 m). Movement is measure
 | Light Gun | 20 m | 20-110 m | Reload after firing, 2 damage; breaches walls; cannot Defend or charge; Overwatch |
 | Cavalry | 80 m | 12 m | Charge (60 m), 180 degree rotation |
 
-Units see 190 m with clear sight.
+Units see 190 m with clear sight, in a 180-degree cone facing the way they are turned.
 
 ## Orders
 
@@ -70,7 +70,7 @@ The log summarizes each step. Blue only sees Red's actions that were within its 
 
 ## Fog of war and Red's plans
 
-- You can see enemies within 190 m with clear sight. Unseen Red units are not drawn, and their orders and log lines are hidden until the battle ends.
+- You can see enemies within 190 m with clear sight, inside a 180-degree cone in front of your units. Unseen Red units are not drawn, and their orders and log lines are hidden until the battle ends.
 - Red plans from the round-start snapshot only. It never sees Blue's submitted orders.
 
 ## Controls

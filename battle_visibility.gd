@@ -1,17 +1,24 @@
 class_name BattleVisibility
 extends RefCounted
 
-const FOG_COLOR := Color(0.02, 0.03, 0.04, 0.4)
+const FOG_COLOR := Color(0.02, 0.03, 0.04, 0.7)
 
 
-# A viewer sees a point within VISION_RANGE that no sight-blocking terrain hides.
-static func can_see(viewer: Vector2, point: Vector2, terrain: Array) -> bool:
-	return viewer.distance_to(point) <= GameConfig.VISION_RANGE and not BattleGeometry.sight_blocked(viewer, point, terrain)
+# A viewer sees a point within VISION_RANGE and inside its VISION_HALF_ARC cone around its facing,
+# unless sight-blocking terrain hides it.
+static func can_see(viewer: Vector2, facing: float, point: Vector2, terrain: Array) -> bool:
+	if viewer.distance_to(point) > GameConfig.VISION_RANGE:
+		return false
+	if viewer.distance_squared_to(point) > 0.0001:
+		var bearing := (point - viewer).angle()
+		if absf(angle_difference(facing, bearing)) > GameConfig.VISION_HALF_ARC + 0.0001:
+			return false
+	return not BattleGeometry.sight_blocked(viewer, point, terrain)
 
 
 static func team_sees_point(units: Array, team: String, point: Vector2, terrain: Array) -> bool:
 	for unit in units:
-		if unit["team"] == team and can_see(unit["pos"], point, terrain):
+		if unit["team"] == team and can_see(unit["pos"], unit["facing"], point, terrain):
 			return true
 	return false
 
@@ -19,17 +26,17 @@ static func team_sees_point(units: Array, team: String, point: Vector2, terrain:
 # Row-major grid of FOG_CELL_SIZE cells: 1 where the team sees the cell centre, 0 otherwise.
 static func visible_cells(units: Array, team: String, terrain: Array) -> PackedByteArray:
 	var columns := fog_columns()
-	var viewers: Array[Vector2] = []
+	var viewers: Array = []
 	for unit in units:
 		if unit["team"] == team:
-			viewers.append(unit["pos"])
+			viewers.append(unit)
 	var cells := PackedByteArray()
 	cells.resize(columns * columns)
 	for row in range(columns):
 		for column in range(columns):
 			var centre := Vector2((column + 0.5) * GameConfig.FOG_CELL_SIZE, (row + 0.5) * GameConfig.FOG_CELL_SIZE)
 			for viewer in viewers:
-				if can_see(viewer, centre, terrain):
+				if can_see(viewer["pos"], viewer["facing"], centre, terrain):
 					cells[row * columns + column] = 1
 					break
 	return cells

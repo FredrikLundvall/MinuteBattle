@@ -212,7 +212,7 @@ func _smoke_visible(center: Vector2) -> bool:
 			continue
 		var unit_pos: Vector2 = unit["pos"]
 		var edge := center + (unit_pos - center).normalized() * (GameConfig.SMOKE_RADIUS + 1.0)
-		if BattleVisibility.can_see(unit_pos, edge, _game.terrain):
+		if BattleVisibility.can_see(unit_pos, unit["facing"], edge, _game.terrain):
 			return true
 	return false
 
@@ -456,7 +456,7 @@ func _draw_rules_overlay(font: Font) -> void:
 	_text(font, Vector2(126, 582), "Units lose 10 morale per HP lost (20 side / 40 rear charge hit), recover 10 when unhurt. At 0 they rout.", 15, INK)
 	_text(font, Vector2(126, 605), "Routed units flee home for 2 rounds, ignore orders, die if hit, rally at 30; nearby friends lose 15 morale.", 15, INK)
 	_text(font, Vector2(126, 628), "Army morale (30): HP lost, routs and defeats drain it; holding the objective drains the foe 2/round. 0 loses.", 15, INK)
-	_text(font, Vector2(126, 651), "Fog: you see enemies within 190 m and clear sight. Command: only 4 units can get orders each round.", 15, INK)
+	_text(font, Vector2(126, 651), "Fog: you see enemies within 190 m in a 180-degree cone ahead, with clear sight. Command: only 4 units can get orders each round.", 15, INK)
 	_text(font, Vector2(126, 696), "Click anywhere to close this panel.", 14, MUTED)
 
 

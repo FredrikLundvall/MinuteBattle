@@ -30,6 +30,8 @@ const WALL_HOLE_RADIUS := 6.0
 # Each side may give orders to this many units per round (the rest hold position).
 const COMMAND_POINTS := 4
 const VISION_RANGE := 190.0
+# Vision is a cone centred on the facing; this is the half-angle on each side (180 degrees in total).
+const VISION_HALF_ARC := PI / 2.0
 # Side length of the square cells used to draw the fog of war.
 const FOG_CELL_SIZE := 5.0
 
